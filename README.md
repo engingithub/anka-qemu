@@ -16,6 +16,12 @@ Start by timing the same guest compiler and linker workloads on Anka’s Rust in
 
 Evaluate native scalar translation, basic blocks and authorized memory access against the reference. Compare compiler output, architectural state, pointer authority and fault behavior. The longer-term tests are a self-hosted compiler fixed point and an embeddable engine that could run regression workloads without starting a VM per test. Speedup and upstream adoption remain open questions.
 
+### Guest compiler and linker benchmarks
+
+Run `python3 -B bench/run.py --runs 5` after the native build, or use `--rust-only` for the interpreter and Fabric profiles. [P1/P2 measurements and methodology](docs/P1-P2-guest-tools.md) compare direct Rust, the worker protocol alone and a separate QEMU executable. The first measurements point to per-instruction handoffs as the largest cost. Results are under `build/perf/`.
+
+Run `python3 -B bench/nop.py` after P2 to trace NOPs to guest functions. [P2.1 NOP provenance](docs/P2.1-nop-provenance.md) accounts for all 593,313 observed NOPs and explains why returns and trap resumes land on padding.
+
 ## Current status
 
 **Q05 diagnostic execution is complete.** The single-core QEMU 10.2.0 `anka64-test` machine executes all 53 Anka64 descriptors. It supports [scalar instructions](docs/Q04-scalar-translation.md), [Fabric data operations and protected CALL/RET](docs/Q05-protected-memory.md). An explicit version 2 frame manifest enables all nine protected pointer instructions. Protected TRAP, ERET and scheduled timer and device interrupts use a sealed diagnostic vector. The [Q06 kernel mode](docs/Q06-kernel-interface.md) runs raw bytecode and protected C applications through Anka’s scheduler and guest linker. Enrolled boot remains future work.
