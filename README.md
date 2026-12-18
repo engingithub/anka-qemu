@@ -1,5 +1,23 @@
 # Anka64 QEMU bring-up
 
+Anka-QEMU is an experimental execution engine for Anka64. Its central question is whether we can accelerate the guest compiler and regression workloads while preserving the behavior of Anka’s reference implementation.
+
+## Project boundary
+
+**Anka defines the architecture. Treat the Anka checkout selected by `ANKA_SRC` as read-only.** Anka owns the ISA, Fabric authorization, protected execution, kernel behavior and Kleis contracts. When Anka changes, adapt the emulator and its tests here.
+
+- Keep experiments, instrumentation, benchmarks, differential tests and experimental Kleis theories in `anka-qemu`. Direct generated files, build products and logs to this project’s `build/` directory.
+- Read and build against Anka’s existing interfaces. Changes to Anka source, configuration, tests, build scripts or theories require explicit authorization for that specific upstream change. The Q06.4a interactive console theory pair was a one-time exception.
+- If an experiment needs a new Anka interface or exposes a discrepancy, record a reproducer and the proposed change here. The Anka project decides whether to change the architecture or adopt an execution engine.
+
+## How we evaluate acceleration
+
+Start by timing the same guest compiler and linker workloads on Anka’s Rust interpreter and QEMU. Record the Anka revision, local changes, inputs and build settings. Separate startup and bridge costs from guest execution time. Profile instruction frequencies and Fabric operations before choosing what to optimize.
+
+Evaluate native scalar translation, basic blocks and authorized memory access against the reference. Compare compiler output, architectural state, pointer authority and fault behavior. The longer-term tests are a self-hosted compiler fixed point and an embeddable engine that could run regression workloads without starting a VM per test. Speedup and upstream adoption remain open questions.
+
+## Current status
+
 **Q05 diagnostic execution is complete.** The single-core QEMU 10.2.0 `anka64-test` machine executes all 53 Anka64 descriptors. It supports [scalar instructions](docs/Q04-scalar-translation.md), [Fabric data operations and protected CALL/RET](docs/Q05-protected-memory.md). An explicit version 2 frame manifest enables all nine protected pointer instructions. Protected TRAP, ERET and scheduled timer and device interrupts use a sealed diagnostic vector. The [Q06 kernel mode](docs/Q06-kernel-interface.md) runs raw bytecode and protected C applications through Anka’s scheduler and guest linker. Enrolled boot remains future work.
 
 See the [native board notes](docs/Q03-native-board.md) for build inputs, test coverage and limitations.
