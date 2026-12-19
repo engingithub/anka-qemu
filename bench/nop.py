@@ -1,4 +1,4 @@
-"""P2.1. Recover CC_B symbols and attribute dynamic NOPs by guest image offset."""
+"""P2.2. Attribute compact instructions and remaining NOPs to CC_B functions."""
 from collections import Counter
 from bisect import bisect_right
 import csv
@@ -66,12 +66,20 @@ def compare(name):
 
 
 def layout(code):
-    if not code or len(code) % 8:
-        raise ValueError("Expected entire eight-byte slots")
-    for i, (low, high) in enumerate(struct.iter_unpack("<II", code)):
-        if low >> 26 == 63 or high != 0xfc000000:
-            raise ValueError(f"Review changed NOP layout at {8*i:#x}")
-    return len(code) // 8
+    if not code or len(code) % 4:
+        raise ValueError("Expected complete 32-bit instructions")
+    return len(code) // 4, sum(w >> 26 == 63 for w, in struct.iter_unpack("<I", code))
+
+
+def module_code(data):
+    if data[:8] != b"ANKAOM1\0" or len(data) < 112 or struct.unpack_from("<Q", data, 8)[0] != 4:
+        raise ValueError("Expected TC143 AOM v4")
+    start, size = struct.unpack_from("<QQ", data, 32)
+    end = start + size
+    aligned = (end + 7) & ~7
+    if start != 112 or size % 4 or aligned > len(data) or any(data[end:aligned]):
+        raise ValueError("Invalid AOM code range or alignment gap")
+    return data[start:end]
 
 
 def symbols(source, data, size):
@@ -83,7 +91,7 @@ def symbols(source, data, size):
         name = source[start:start+length]
         if not (len(name) == length and re.fullmatch(rb"[A-Za-z_]\w*", name)
                 and source[start+length:].lstrip().startswith(b"(")
-                and max(result) < entry < size and entry % 8 == 0):
+                and max(result) < entry < size and entry % 4 == 0):
             raise ValueError(f"Bad CC_B function record {start}, {length}, {entry}")
         result[entry] = (name.decode("ascii"), source.count(b"\n", 0, start) + 1)
     if len(result) == 1:
@@ -92,7 +100,7 @@ def symbols(source, data, size):
 
 
 def trace(records, code, isa):
-    counts, sites, slots = Counter(), Counter(), Counter()
+    counts, sites, hits = Counter(), Counter(), Counter()
     mapping = prev = None
     interrupted = False
     returns = []
@@ -110,27 +118,25 @@ def trace(records, code, isa):
         if (key != mapping or offset % 4 or offset + 4 > size or
                 struct.unpack_from("<I", code, offset)[0] != word):
             raise ValueError(f"Unexpected tool mapping or word at {offset:#x}")
+        hits[offset] += 1
+        if prev and prev[1] == "ret":
+            if not returns or returns.pop() != offset:
+                raise ValueError(f"Wrong return arrival at {offset:#x}")
+            edge = "return"
+        elif prev == (offset-4, "trap") and interrupted:
+            edge = "trap-resume"
+        elif prev and prev[0] + 4 == offset and not interrupted:
+            edge = "fallthrough"
+        else:
+            edge = "entry-or-transfer"
         if op == "call":
             returns.append(offset + 4)
-        if op != "nop":
-            slots[op] += 1
-        else:
-            # The low instruction can differ from the dynamic predecessor.
-            paired = isa[struct.unpack_from("<I", code, offset-4)[0] >> 26]
-            if prev == (offset-4, paired) and not interrupted:
-                edge = "fallthrough"
-            elif prev == (offset-4, "trap") and interrupted:
-                edge = "trap-resume"
-            elif (paired == "call" and prev and prev[1] == "ret" and not interrupted
-                  and returns and returns.pop() == offset):
-                edge = "return"
-            else:
-                raise ValueError(f"Unclassified NOP arrival at {offset:#x}")
-            sites[offset, paired, edge] += 1
+        if op == "nop":
+            sites[offset, edge] += 1
         prev, interrupted = (offset, op), False
-    if returns or not sites:
+    if returns or not hits or prev[1] == "ret":
         raise ValueError("Incomplete tool execution")
-    return counts, sites, slots
+    return counts, sites, hits
 
 
 def report():
@@ -138,50 +144,49 @@ def report():
         isa = {int(r["opcode"], 16): r["name"] for r in csv.DictReader(f, delimiter="\t")}
     with (OUT / "instructions.csv").open() as f:
         baseline = list(csv.DictReader(f))
-    tables = {key: [] for key in ("sites", "functions", "pairs", "summary")}
+    tables = {"sites": [], "functions": [], "summary": []}
     for task in TASKS:
         tool = "ankald" if task == "link" else "stage3"
         code = (DIR / (tool + ".bin")).read_bytes()
-        static = layout(code)
+        words, static = layout(code)
         source = (SOURCE / TOOLS[tool]).read_bytes()
         sym = symbols(source, (DIR / f"anka/{tool}.symbols").read_bytes(), len(code))
         entries = list(sym)
-        counts, sites, slots = trace(TRACE.iter_unpack((DIR / (task+".trace")).read_bytes()), code, isa)
+        counts, sites, hits = trace(TRACE.iter_unpack((DIR / (task+".trace")).read_bytes()), code, isa)
         if counts != Counter({r["opcode"]: int(r["count"]) for r in baseline if r["task"] == task}):
             raise ValueError(f"P2 opcode counts differ for {task}")
-        functions, pairs, edges = Counter(), Counter(), Counter()
-        for (offset, paired, edge), hits in sites.most_common():
+        functions, nops = Counter(), Counter()
+        for offset, count in hits.items():
+            functions[entries[bisect_right(entries, offset)-1]] += count
+        for (offset, edge), count in sites.most_common():
             entry = entries[bisect_right(entries, offset)-1]
             name, line = sym[entry]
-            functions[entry] += hits
-            pairs[paired] += hits
-            edges[edge] += hits
+            nops[entry] += count
             tables["sites"].append(dict(task=task, tool=tool, offset=hex(offset), function=name,
-                                        definition_line=line, paired=paired, arrival=edge, hits=hits))
-        for entry, hits in functions.most_common():
+                                        definition_line=line, arrival=edge, hits=count))
+        for entry, count in functions.most_common():
             name, line = sym[entry]
             tables["functions"].append(dict(task=task, tool=tool, entry=hex(entry), function=name,
-                                            definition_line=line, hits=hits))
-        for op, low in slots.most_common():
-            tables["pairs"].append(dict(task=task, paired=op, low=low, high=pairs[op], skipped=low-pairs[op]))
+                                            definition_line=line, steps=count, nops=nops[entry]))
         artifact = (DIR / (task+".ref")).read_bytes()
         if task == "link":
-            start, size = 0, json.loads((DIR / "link.ref.meta").read_text())[1]
+            size = json.loads((DIR / "link.ref.meta").read_text())[1]
+            if not 0 < size <= len(artifact):
+                raise ValueError("Invalid linked code size")
+            output = artifact[:size]
         else:
-            start, size = struct.unpack_from("<QQ", artifact, 32)
-        if start + size > len(artifact):
-            raise ValueError("Truncated artifact code")
-        output = layout(artifact[start:start+size])
-        row = dict(task=task, tool=tool, static_slots=static, symbols=len(sym)-1,
-                   steps=sum(counts.values()), other_steps=sum(counts.values())-sum(slots.values())-counts["nop"],
+            output = module_code(artifact)
+        output_words, output_nops = layout(output)
+        row = dict(task=task, tool=tool, static_words=words, static_nops=static, symbols=len(sym)-1,
+                   steps=sum(counts.values()), other_steps=sum(counts.values())-sum(hits.values()),
                    nops=counts["nop"], unique_sites=len({s[0] for s in sites}),
-                   fallthrough=edges["fallthrough"], returns=edges["return"],
-                   resumes=edges["trap-resume"], output_slots=output)
+                   output_words=output_words, output_nops=output_nops)
         tables["summary"].append(row)
         print(row)
     for key, rows in tables.items():
         with (DIR / (key+".csv")).open("w", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+            writer = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else
+                                    ["task","tool","offset","function","definition_line","arrival","hits"])
             writer.writeheader()
             writer.writerows(rows)
 

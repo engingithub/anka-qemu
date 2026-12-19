@@ -1,0 +1,23 @@
+{
+  "anka_head": "bf63650ea5c78792db3c36adae2b2c61a7f1dad4",
+  "anka_digest": "5a982be216709735e8676eff9f27234a8f909e61066ba15b7ede0bcc97ba817a",
+  "project_head": "072e46f606974c2f942794abe1a0d36ba455ba92",
+  "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: aarch64-apple-darwin\nrelease: 1.98.1\nLLVM version: 22.1.8",
+  "platform": "macOS-27.0.1-arm64-arm-64bit",
+  "runs": 3,
+  "sha256": {
+    "stage3.bin": "b81a906a1e9b2923efd06e7910f2d0a4f57382fdf25149991d38bd97db88cad6",
+    "ankald.bin": "598781211230e1ba0c440081906cbef6f53c8d52ca0752e7bb5ff51f54b09638",
+    "main.c": "a9927cc4a327003726ef71484f068e53f6f15c3f699b754e33a14f544cedd079",
+    "transform.c": "e8f30f1c73f9de0f9b4374a3ef2b49d7624664a79e6bf35f030466c09d7c7234",
+    "compile-main.ref": "d0fa0e497c133a94f69c4b01587b513685b6dc301bc560255f7b2a5b8d6408db",
+    "compile-transform.ref": "82903039b9ca9bd975e44037ed993e85b9873dbd9d051661a9cd59fe4574eb28",
+    "link.ref": "10ec0fe047c8c503130c4c6305cbbc14852e27871c47ebd3ae0df210f70a8ae9"
+  },
+  "modes": [
+    "reference",
+    "profile",
+    "handoff",
+    "qemu"
+  ]
+}

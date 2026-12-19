@@ -1,5 +1,7 @@
 # P1 and P2 — Guest compiler and linker measurements
 
+> Historical padded baseline from anka-qemu `072e46f`. For current commands and results see [P2.2 compact emission](P2.2-compact-emission.md).
+
 The first experiment asks how much the current single-instruction boundary costs. The largest measured slowdown appears even with QEMU removed from the worker protocol. The next experiment should reduce crossings before expanding scalar translation.
 
 ## Reproduce

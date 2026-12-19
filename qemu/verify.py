@@ -217,7 +217,11 @@ def check_frames():
         meta = test.with_suffix(".frames")
         original = metadata.read_bytes()
         test.write_bytes(image.read_bytes())
+        # The aligned image and metadata must end before the vector page.
+        meta.write_bytes(bytes(4096))
+        run(test, "Invalid frame metadata", ANKA_FRAMES=str(meta))
         for malformed in (original[:-8], original+bytes(8), bytes(len(original)),
+                          original[:8]+struct.pack("<Q", 2)+original[16:-24],
                           original[:8]+struct.pack("<Q", 3)+original[16:],
                           original[:96]+bytes(8)+original[104:]):
             meta.write_bytes(malformed)
@@ -230,7 +234,7 @@ def check_frames():
             test.write_bytes(raw)
             run(test, "frame admission failed", ANKA_FRAMES=str(meta))
     print(f"Q05 frames: {len(success)+len(failures)} programs, {steps} matching steps, "
-          "9 pointer opcodes, 2 revocations and 16 admission rejections")
+          "9 pointer opcodes, 2 revocations and 18 admission rejections")
 
 
 check_frames()
@@ -365,13 +369,21 @@ def check_applications():
                     raise SystemExit("Missing second code page or authenticated launcher return")
             total += len(expected)
         bad = Path(tmp) / "bad.aom"
+        legacy = bytearray((root / "stage3-static_alias-0.aom").read_bytes())
+        if struct.unpack_from("<Q", legacy, 8)[0] != 4:
+            raise SystemExit("Expected compact AOM v4 fixture")
+        struct.pack_into("<Q", legacy, 8, 2)
+        bad.write_bytes(legacy)
+        path.write_bytes(pack(linker, [bad]))
+        if run(path, "did not admit", ANKA_KERNEL="linked"):
+            raise SystemExit("Dispatched a legacy AOM")
         bad.write_bytes(b"bogus")
         packed = pack(linker, [bad])
         for data in [packed, packed[:-8], packed + bytes(4), bytes(12)]:
             path.write_bytes(data)
             if run(path, "did not admit", ANKA_KERNEL="linked"):
                 raise SystemExit("Dispatched an invalid application")
-    print(f"Q06.2: {len(cases)} TC140/TC142 programs, {total} matching steps, 4 input rejections")
+    print(f"Q06.2: {len(cases)} TC140/TC142 programs, {total} matching steps, 5 input rejections")
 
 
 check_applications()

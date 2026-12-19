@@ -18,13 +18,13 @@ Evaluate native scalar translation, basic blocks and authorized memory access ag
 
 ### Guest compiler and linker benchmarks
 
-Run `python3 -B bench/run.py --runs 5` after the native build, or use `--rust-only` for the interpreter and Fabric profiles. [P1/P2 measurements and methodology](docs/P1-P2-guest-tools.md) compare direct Rust, the worker protocol alone and a separate QEMU executable. The first measurements point to per-instruction handoffs as the largest cost. Results are under `build/perf/`.
+Run `python3 -B bench/run.py --runs 3` after the native build, or add `--rust-only` for the interpreter and Fabric profiles. Then run `python3 -B bench/nop.py` to check the compact images and rank guest functions. [P2.2 compact emission](docs/P2.2-compact-emission.md) records the TC143 results under `build/perf-compact/`.
 
-Run `python3 -B bench/nop.py` after P2 to trace NOPs to guest functions. [P2.1 NOP provenance](docs/P2.1-nop-provenance.md) accounts for all 593,313 observed NOPs and explains why returns and trap resumes land on padding.
+The [original P1/P2 measurements](docs/P1-P2-guest-tools.md) and [P2.1 NOP analysis](docs/P2.1-nop-provenance.md) cover the earlier padded format. Their local results remain under `build/perf/`.
 
 ## Current status
 
-**Q05 diagnostic execution is complete.** The single-core QEMU 10.2.0 `anka64-test` machine executes all 53 Anka64 descriptors. It supports [scalar instructions](docs/Q04-scalar-translation.md), [Fabric data operations and protected CALL/RET](docs/Q05-protected-memory.md). An explicit version 2 frame manifest enables all nine protected pointer instructions. Protected TRAP, ERET and scheduled timer and device interrupts use a sealed diagnostic vector. The [Q06 kernel mode](docs/Q06-kernel-interface.md) runs raw bytecode and protected C applications through Anka’s scheduler and guest linker. Enrolled boot remains future work.
+**Q05 diagnostic execution is complete.** The single-core QEMU 10.2.0 `anka64-test` machine executes all 53 Anka64 descriptors. It supports [scalar instructions](docs/Q04-scalar-translation.md), [Fabric data operations and protected CALL/RET](docs/Q05-protected-memory.md). An explicit version 6 frame manifest enables all nine protected pointer instructions. Protected TRAP, ERET and scheduled timer and device interrupts use a sealed diagnostic vector. The [Q06 kernel mode](docs/Q06-kernel-interface.md) runs raw bytecode and protected C applications through Anka’s scheduler and guest linker. Enrolled boot remains future work.
 
 See the [native board notes](docs/Q03-native-board.md) for build inputs, test coverage and limitations.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""P1/P2 release measurements. All output stays under build/perf."""
+"""P1/P2 release measurements. All output stays under build/perf-compact."""
 import argparse
 import csv
 import hashlib

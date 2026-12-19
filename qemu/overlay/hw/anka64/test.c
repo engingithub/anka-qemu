@@ -170,8 +170,26 @@ static void board_init(MachineState *ms)
     m = checked(af_create(1024 * 1024), "create");
     d = checked(af_domain(m), "domain");
     ctx = checked(af_context(m, d, AF_USER), "context");
-    text = checked(af_object(m, 0, len), "text");
-    for (size_t off = 0; off < len; off += 4) {
+    /* TC143 binds metadata to the sealed object. Only code gets RX. */
+    size_t sealed_len = len;
+    if (manifest) {
+        size_t start = ROUND_UP(len, 8);
+        size_t room = 4096 - start; /* next page is the supervisor vector */
+        memset(image + len, 0, start - len);
+        fp = fopen(manifest, "rb");
+        size_t n = fp ? fread(image + start, 1, room + 1, fp) : 0;
+        if (!n || n > room || n % 8 || ferror(fp) || g_strcmp0(g_getenv("ANKA_DUMP_DATA"), "1") == 0) {
+            error_report("Invalid frame metadata or protected stack dump requested");
+            exit(1);
+        }
+        fclose(fp);
+        sealed_len = start + n;
+        for (size_t i = start; i < sealed_len; i += 8) {
+            checked(af_frame_metadata(m, ctx, ldq_le_p(image + i)), "frame metadata");
+        }
+    }
+    text = checked(af_object(m, 0, sealed_len), "text");
+    for (size_t off = 0; off < sealed_len; off += 4) {
         checked(af_initialize(m, text, off, 4, ldl_le_p(image + off)), "initialize");
     }
     checked(af_seal(m, text), "seal");
@@ -208,17 +226,6 @@ static void board_init(MachineState *ms)
     env->data = data;
     env->dump_data = g_strcmp0(g_getenv("ANKA_DUMP_DATA"), "1") == 0;
     if (manifest) {
-        g_autofree uint8_t *buf = g_malloc(65537);
-        fp = fopen(manifest, "rb");
-        size_t n = fp ? fread(buf, 1, 65537, fp) : 0;
-        if (!n || n > 65536 || n % 8 || ferror(fp) || env->dump_data) {
-            error_report("Invalid frame metadata or protected stack dump requested");
-            exit(1);
-        }
-        fclose(fp);
-        for (size_t i = 0; i < n; i += 8) {
-            checked(af_frame_metadata(m, ctx, ldq_le_p(buf + i)), "frame metadata");
-        }
         env->initial_sp = checked(af_frame_admit(m, ctx, len), "frame admission");
         env->frames = true;
     }

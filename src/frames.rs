@@ -1,4 +1,4 @@
-//! Canonical v2 manifests and independent full-core reference runs.
+//! Canonical v6 manifests and independent full-core reference runs.
 use super::*;
 use anka::anka64::state::{AgentKind, CoreId, EventCause, FaultReason, Privilege};
 use std::fs;
@@ -22,13 +22,15 @@ fn emit_scheduled(
 ) -> io::Result<()> {
     let code = a.to_bytes();
     let len = code.len() as u64;
-    let mut words = vec![1345400887u64, 2, len, 1 + u64::from(split.is_some())];
+    let mut words = vec![1345400887u64, 6, len, 1 + u64::from(split.is_some())];
     let mut start = 0;
     for end in split.into_iter().chain([len]) {
         // A byte-addressable local followed by one aligned pointer slot.
         words.extend([start, end, 32, 2, 0, 16, 8, 1, 16, 16, 16, 3]);
         start = end;
     }
+    // Frame-only v6 images have no literals, static objects or static references.
+    words.extend([0, 0, 0]);
     let meta: Vec<_> = words.into_iter().flat_map(u64::to_le_bytes).collect();
     let path = format!("frames/{name}");
     fs::write(format!("{path}.bin"), &code)?;
@@ -42,12 +44,17 @@ fn emit_scheduled(
     let dom = f.create_domain();
     let mut c = Anka64Core::new(AgentId(0), dom);
     f.register_agent(c.agent, AgentKind::Cpu(CoreId(0)), dom);
-    let text = f.alloc_object("text", len, ObjectKind::Memory);
+    let mut image = code.clone();
+    image.resize(code.len().next_multiple_of(8), 0);
+    image.extend_from_slice(&meta);
+    let size = image.len() as u64;
+    assert!(size <= vector::BASE);
+    let text = f.alloc_object("text", size, ObjectKind::Memory);
     assert!(f.place_object(text, 0));
-    assert!(f.initialize_object(text, 0, &code));
+    assert!(f.initialize_object(text, 0, &image));
     assert!(f.seal_object(text));
     f.grant(dom, text, 0, len, Permissions::RX).unwrap();
-    c.address_map.add(0, len, text);
+    c.address_map.add(0, size, text);
     let stack = f.alloc_object("stack", 4096, ObjectKind::Memory);
     assert!(f.place_object(stack, 0x10000));
     f.grant(dom, stack, 0, 4096, Permissions::RW).unwrap();

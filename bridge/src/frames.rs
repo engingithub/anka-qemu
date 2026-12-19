@@ -383,7 +383,11 @@ mod tests {
         a.punframe();
         a.ret();
         let words = a.words_mut();
-        let text = af_object(id, 0, 20).value;
+        let metadata = [1345400887u64, 6, 20, 1, 0, 20, 16, 1, 0, 8, 8, 1, 0, 0, 0];
+        let text = af_object(id, 0, 24 + 8 * metadata.len() as u64).value;
+        for (i, &word) in metadata.iter().enumerate() {
+            assert_eq!(af_initialize(id, text, 24 + 8 * i as u64, 8, word), ok(0));
+        }
         for (i, &w) in words.iter().enumerate() {
             assert_eq!(af_initialize(id, text, i as u64 * 4, 4, w.into()), ok(0));
         }
@@ -393,7 +397,7 @@ mod tests {
         let stack = af_object(id, 0x10000, 4096).value;
         assert_eq!(af_grant(id, domain, stack, 0, 4096, 3), ok(0));
         assert_eq!(af_map(id, ctx, stack, 0x8000), ok(0));
-        for n in [1345400887, 2, 20, 1, 0, 20, 16, 1, 0, 8, 8, 1] {
+        for n in metadata {
             assert_eq!(af_frame_metadata(id, ctx, n), ok(0));
         }
         assert_eq!(af_frame_admit(id, ctx, 20), error(DENIED));

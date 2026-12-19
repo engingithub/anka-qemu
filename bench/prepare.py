@@ -1,4 +1,4 @@
-"""Generate isolated build inputs. Only files below anka-qemu/build/perf are patched."""
+"""Generate isolated build inputs. Only files below anka-qemu/build/perf-compact are patched."""
 from pathlib import Path
 import json
 import os
@@ -7,7 +7,7 @@ import subprocess
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-OUT = ROOT / "build/perf"
+OUT = ROOT / "build/perf-compact"
 ANKA = Path(os.environ.get("ANKA_SRC", ROOT.parent / "anka")).expanduser().resolve()
 
 

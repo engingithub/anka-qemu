@@ -1,0 +1,13 @@
+bytes,calls,estimated_ms,kind,mean_ns,samples,task
+508232,127058,5.302,fetch,41.73,11913,compile-main
+275768,34471,1.661,read,48.18,3256,compile-main
+219072,27423,1.447,write,52.77,2480,compile-main
+0,0,,atomic,,0,compile-main
+855096,213774,8.387,fetch,39.23,20132,compile-transform
+458600,57334,2.48,read,43.26,5419,compile-transform
+363792,45597,2.161,write,47.4,4164,compile-transform
+0,0,,atomic,,0,compile-transform
+864760,216190,8.395,fetch,38.83,20373,link
+515360,64561,2.608,read,40.4,6077,link
+394588,49607,1.978,write,39.86,4561,link
+0,0,,atomic,,0,link

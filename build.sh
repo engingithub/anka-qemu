@@ -47,7 +47,7 @@ PY
 cargo run --bin anka-qemu-export --quiet 2>cargo.log || { cat cargo.log >&2; exit 1; }
 if grep -q '^warning:' cargo.log; then echo "Cargo warnings recorded in build/cargo.log"; fi
 git -C "$anka" rev-parse HEAD > anka-revision.txt
-git -C "$anka" status --short -- src Cargo.toml Cargo.lock >> anka-revision.txt
+git --no-optional-locks -C "$anka" status --short -- src Cargo.toml Cargo.lock >> anka-revision.txt
 generator="${QEMU_DECODER:-$PWD/decodetree.py}"
 if [[ -z "${QEMU_DECODER:-}" ]]; then
     if [[ ! -f "$generator" ]]; then
