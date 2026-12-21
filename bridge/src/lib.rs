@@ -4,6 +4,7 @@ mod control;
 mod diagnostics;
 mod frames;
 mod kernel;
+mod limits;
 mod result;
 
 use anka::anka64::{core::AddressMap, fabric::Fabric, state::*};
@@ -58,7 +59,18 @@ fn machine(id: u64, f: impl FnOnce(&mut Machine) -> AfResult + std::panic::Unwin
 
 #[unsafe(no_mangle)]
 pub extern "C" fn af_version() -> u32 {
-    4
+    5
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn af_limits() -> limits::Limits {
+    match limits::policy() {
+        Ok(p) => p.board,
+        Err(e) => {
+            eprintln!("Anka profile: {e}");
+            limits::Limits::default()
+        }
+    }
 }
 
 #[unsafe(no_mangle)]

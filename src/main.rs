@@ -105,6 +105,17 @@ fn main() -> io::Result<()> {
     exit.movi(0, anka::anka64::os::SYS_EXIT as i32);
     exit.trap(0);
     std::fs::write("exit42.anka",exit.to_bytes())?;
+    // Exceed both legacy scheduler and board limits using real guest work.
+    let mut long = Asm64::new();
+    long.movi(R2, 45_000);
+    let start = long.here();
+    long.subi(R2, R2, 1);
+    long.cmpi(R2, 0);
+    long.bcc(Cond::Ne, start - long.here());
+    long.movi(R1, 42);
+    long.movi(R0, anka::anka64::os::SYS_EXIT as i32);
+    long.trap(0);
+    std::fs::write("long-exit42.anka", long.to_bytes())?;
     frames::generate()
 }
 

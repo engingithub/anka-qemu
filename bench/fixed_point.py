@@ -53,6 +53,11 @@ def build_vm():
 
 
 def check_log(log, names, strict=False):
+    stage_steps = 4_000_000_000
+    if "ANKA_QEMU_CONFIG" in os.environ:
+        binary = p.ROOT / "build/target/release/anka-linker"
+        values = subprocess.check_output([binary, "--limits"], text=True)
+        stage_steps = int(dict(line.split("=") for line in values.splitlines())["stage_steps"])
     rows = []
     for line in log.splitlines():
         if line.startswith("POINT "):
@@ -60,7 +65,7 @@ def check_log(log, names, strict=False):
             if len(values) != len(FIELDS):
                 raise ValueError(line)
             steps, tcg, hits, rust, tickets, ms, peak = map(int, values)
-            if not (0 < steps <= 4_000_000_000 and steps == tcg + hits + rust
+            if not (0 < steps <= stage_steps and steps == tcg + hits + rust
                     and min(hits, rust, ms) >= 0 and peak > 0
                     and 0 <= tcg <= tickets <= steps - hits
                     and tickets >= (steps + 4095) // 4096
@@ -119,7 +124,9 @@ def invoke(root, task, name, *, vm=False, strict=False, fail=None):
 
 
 def identities(root):
-    return {"anka": provenance(), **{
+    profiles = {key: hashlib.sha256(Path(os.environ[key]).read_bytes()).hexdigest()
+                for key in p.PROFILE_KEYS if key in os.environ}
+    return {"anka": provenance(), "profiles": profiles, **{
         name: hashlib.sha256((root / "tools" / name).read_bytes()).hexdigest()
         for name in ("seed", "linker")
     }}
@@ -128,7 +135,7 @@ def identities(root):
 def check_inputs(root):
     expected = json.loads((root / "inputs.json").read_text())
     for key, value in identities(root).items():
-        if expected.get(key) != value:
+        if expected.get(key, {} if key == "profiles" else None) != value:
             raise ValueError(f"Input changed during execution: {key}")
 
 
@@ -169,9 +176,7 @@ def main():
     if args.fail_at and args.small_only:
         parser.error("--fail-at needs the full VM")
     p.OUT = OUT
-    for key in list(os.environ):
-        if key.startswith(("ANKA_", "PERF_", "POINT_")):
-            del os.environ[key]
+    p.clean_environment(("ANKA_", "PERF_", "POINT_"))
     os.environ["ANKA_SRC"] = str(p.ANKA)
     if args.verify:
         if args.fail_at:

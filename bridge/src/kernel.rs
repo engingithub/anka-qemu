@@ -4,7 +4,7 @@ use super::*;
 use anka::anka64::{
     core::dispatch::{Completion, Instruction},
     desc::Sem,
-    dev_runner::{self, DeveloperExecutionAuthority, DevelopmentRunConfig, DevelopmentRunReport},
+    dev_runner::{self, DeveloperExecutionAuthority, DevelopmentRunReport},
     dev_shell::{DeveloperIngressAuthority, DevelopmentArtifactLoader, DevelopmentMode},
     isa::{Asm64, decode},
     os::ProcessResult,
@@ -31,8 +31,11 @@ fn application(
         rest = tail;
         Some(u32::from_le_bytes(n.try_into().ok()?) as usize)
     };
+    let policy = limits::policy()?;
+    let max_modules = policy.board.max_modules as usize;
+    // Each part needs a four-byte length and at least one byte of payload.
     let count = read_u32()
-        .filter(|n| (2..=65).contains(n))
+        .filter(|&n| n >= 2 && n - 1 <= max_modules && n <= (bytes.len() - 12) / 5)
         .ok_or("application count")?;
     let lengths = (0..count)
         .map(|_| read_u32())
@@ -60,12 +63,7 @@ fn application(
         &DeveloperExecutionAuthority::provision(),
         parts[0],
         &parts[1..],
-        DevelopmentRunConfig {
-            quantum: 32,
-            max_rounds: 4096,
-            dispatch_limit: 131072,
-            ..Default::default()
-        },
+        policy.app,
         console,
         resume,
     )
@@ -85,12 +83,7 @@ fn run(bytes: &[u8], consumer: Option<Consumer>) -> Result<DevelopmentRunReport,
         )
         .map_err(|e| format!("{e:?}"))?;
     let authority = DeveloperExecutionAuthority::provision();
-    let cfg = DevelopmentRunConfig {
-        quantum: 32,
-        max_rounds: 4096,
-        dispatch_limit: 131072,
-        ..Default::default()
-    };
+    let cfg = limits::policy()?.app;
     let report = match consumer {
         None => dev_runner::run_registered_artifact_with_config(
             loader.registry(),
@@ -192,6 +185,8 @@ const SUPERVISOR: u32 = 4;
 
 #[derive(Default)]
 struct Session {
+    image_limit: usize,
+    console_limit: usize,
     linked: bool,
     input: Option<Vec<u8>>,
     output: Option<Vec<u8>>,
@@ -211,6 +206,9 @@ pub extern "C" fn af_application_open() -> AfResult {
 }
 fn open(linked: bool) -> AfResult {
     catch_unwind(|| {
+        let Ok(policy) = limits::policy() else {
+            return error(INVALID);
+        };
         let Ok(mut sessions) = SESSIONS.lock() else {
             return error(INTERNAL);
         };
@@ -218,6 +216,12 @@ fn open(linked: bool) -> AfResult {
         sessions.insert(
             id,
             Session {
+                image_limit: if linked {
+                    policy.board.bundle_bytes as usize
+                } else {
+                    4096
+                },
+                console_limit: policy.board.console_bytes as usize,
                 linked,
                 ..Default::default()
             },
@@ -235,7 +239,7 @@ pub extern "C" fn af_kernel_word(id: u64, word: u32) -> AfResult {
         let Some(s) = sessions.get_mut(&id) else {
             return error(INVALID);
         };
-        if s.worker.is_some() || s.image.len() >= if s.linked { 4 << 20 } else { 4096 } {
+        if s.worker.is_some() || s.image.len() >= s.image_limit {
             return error(DENIED);
         }
         s.image.extend_from_slice(&word.to_le_bytes());
@@ -259,7 +263,7 @@ pub extern "C" fn af_application_input(id: u64, byte: u32) -> AfResult {
         }
         match (&mut s.input, byte) {
             (None, 256) => s.input = Some(Vec::new()),
-            (Some(bytes), 0..=255) if bytes.len() < 65536 => bytes.push(byte as u8),
+            (Some(bytes), 0..=255) if bytes.len() < s.console_limit => bytes.push(byte as u8),
             _ => return error(DENIED),
         }
         ok(0)
@@ -383,7 +387,8 @@ impl Session {
             }
             Event::Done(Ok(report)) => {
                 if self.linked && matches!(report.child_result, ProcessResult::Exited(_)) {
-                    if report.byte_output.len() > 65536 {
+                    if report.byte_output.len() > self.console_limit {
+                        eprintln!("Anka64 console output exceeds {} bytes", self.console_limit);
                         return None;
                     }
                     self.output = Some(report.byte_output);
@@ -441,7 +446,7 @@ mod tests {
         assert_eq!(af_application_input(id, 0), error(DENIED));
         assert_eq!(af_application_input(id, 256), ok(0));
         assert_eq!(af_application_input(id, 256), error(DENIED));
-        for _ in 0..65536 {
+        for _ in 0..limits::policy().unwrap().board.console_bytes as usize {
             assert_eq!(af_application_input(id, 255), ok(0));
         }
         assert_eq!(af_application_input(id, 0), error(DENIED));

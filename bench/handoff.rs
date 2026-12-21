@@ -7,7 +7,9 @@ pub fn run() {
     let mut d = af_kernel_next(id, 0, 0, 0, 0, 0);
     let mut steps = 0;
     let mut native = 0;
+    let limit = limits::policy().unwrap().board.tool_steps;
     while d.status == 1 {
+        assert!(steps < limit, "tool step limit {limit}");
         let rd = af_kernel_dest(d.word);
         let value = if rd < 16 {
             native += 1;

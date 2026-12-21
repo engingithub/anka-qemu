@@ -15,6 +15,8 @@ type Consumer = Box<dyn FnMut(Instruction) -> Completion + Send>;
 struct Session {
     process: Option<ProcessKey>,
     send: Consumer,
+    mirror_bytes: u64,
+    stage_steps: u64,
     slots: HashMap<u32, u64>,
     values: HashMap<u32, Completion>,
     stage: &'static str,
@@ -27,12 +29,14 @@ struct Session {
     fail: Option<String>,
 }
 thread_local! { static SESSION:RefCell<Option<Session>>=const {RefCell::new(None)}; }
-pub fn start(send: Consumer) {
+pub fn start(send: Consumer, mirror_bytes: u64, stage_steps: u64) {
     SESSION.with_borrow_mut(|s| {
         assert!(
             s.replace(Session {
                 process: None,
                 send,
+                mirror_bytes,
+                stage_steps,
                 slots: HashMap::new(),
                 values: HashMap::new(),
                 stage: "",
@@ -92,7 +96,7 @@ pub fn issue(core: &Anka64Core, fabric: &Fabric, word: u32) -> Completion {
         let s = state.as_mut().unwrap();
         assert!(!s.stage.is_empty());
         s.steps += 1;
-        assert!(s.steps <= 4_000_000_000);
+        assert!(s.steps <= s.stage_steps);
         if s.steps == 1 && s.fail.as_deref() == Some(s.stage) {
             panic!("injected failure at {}", s.stage);
         }
@@ -115,7 +119,7 @@ pub fn issue(core: &Anka64Core, fabric: &Fabric, word: u32) -> Completion {
         let obj = &fabric.objects[&object];
         assert_eq!(obj.state, ObjectState::Sealed);
         let supervisor = core.privilege == Privilege::Supervisor;
-        let trap_vector = 2 << 20;
+        let trap_vector = s.mirror_bytes;
         // Each distinct word owns one immutable translation slot. The same
         // virtual address may contain different code in different generations.
         let pc = if supervisor {

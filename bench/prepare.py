@@ -129,7 +129,8 @@ def relay(*, source="relay.rs", workload="work.rs"):
     kernel=b/"kernel.rs"
     replace(kernel,"enum Event {","enum Event {\n    ToolDone,")
     replace(kernel,"let report = if linked {",'''if linked {
-                    anka::anka64::relay::start(resume);
+                    let board = limits::policy().unwrap().board;
+                    anka::anka64::relay::start(resume, board.mirror_bytes, board.stage_steps);
                     work::run(&std::env::var("PERF_TASK").unwrap(), &std::env::var("PERF_OUTPUT").unwrap());
                     let _ = tx.send(Event::ToolDone);
                     return;
@@ -171,8 +172,7 @@ def qemu():
         if source.endswith("test.c"):
             replace(copy,"d.pc != d.vector + 16","d.pc >= d.value")
             replace(copy,"bytes + code_pages + 16, d.word","bytes + d.pc, d.word")
-        else:
-            replace(copy,"!e->ticket || e->steps >= 100000)","!e->ticket || e->steps >= 10000000)")
+            replace(copy,"limits.kernel_steps","limits.tool_steps")
         obj=cmd[cmd.index("-o")+1]
         new=str(copy)+".o"
         link[link.index(obj)]=new
@@ -182,3 +182,18 @@ def qemu():
                 cmd[cmd.index(flag)+1]=value
         subprocess.run(cmd+["-I"+str(src.parent)],cwd=cwd,check=True)
     subprocess.run(link,cwd=cwd,check=True)
+
+
+PROFILE_KEYS = ("ANKA_APPLICATION_RUN_CONFIG", "ANKA_QEMU_CONFIG", "ANKA_COMPILER_RUN_CONFIG",
+                "ANKA_COMPILER_MEMORY_CONFIG")
+
+
+def clean_environment(prefixes):
+    """Keep operator profiles across cwd changes, discard instrumentation overrides."""
+    for key in list(os.environ):
+        if key in PROFILE_KEYS:
+            if not os.environ[key]:
+                raise ValueError(f"{key} needs a file")
+            os.environ[key] = str(Path(os.environ[key]).resolve(strict=True))
+        elif key.startswith(prefixes):
+            del os.environ[key]

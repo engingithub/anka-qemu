@@ -2,6 +2,8 @@
 
 Anka-QEMU is an experimental execution engine for Anka64. Its central question is whether we can accelerate the guest compiler and regression workloads while preserving the behavior of Anka’s reference implementation.
 
+See [development run profiles](docs/run-profiles.md) to set module, scheduler, console and execution limits without rebuilding.
+
 ## Updating from Anka
 
 With the three sibling checkouts, run `python3 -B ../anka-cranelift/scripts/sync_anka.py` here to rebuild QEMU, regenerate Cranelift fixtures and exercise them together. Add `--watch` for continuous local verification. The coordinator requires the sibling Anka source used by Cranelift. The standalone QEMU build still accepts other `ANKA_SRC` paths.

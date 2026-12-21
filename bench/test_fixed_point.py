@@ -21,6 +21,18 @@ class Acceptance(unittest.TestCase):
         self.source = source.start()
         (self.root / "inputs.json").write_text(json.dumps(fp.identities(self.root)))
 
+    def test_profile_identity(self):
+        config = self.root / "board.conf"
+        config.write_text("version=1\nstage_steps=100\n")
+        with patch.dict(fp.os.environ, ANKA_QEMU_CONFIG=str(config)):
+            (self.root / "inputs.json").write_text(json.dumps(fp.identities(self.root)))
+            fp.check_inputs(self.root)
+            config.write_text("version=1\nstage_steps=200\n")
+            with self.assertRaisesRegex(ValueError, "profiles"):
+                fp.check_inputs(self.root)
+        with self.assertRaisesRegex(ValueError, "profiles"):
+            fp.check_inputs(self.root)
+
     def test_source_and_seed(self):
         fp.check_inputs(self.root)
         self.source.return_value = "changed"

@@ -13,15 +13,17 @@ type Consumer = Box<dyn FnMut(Instruction) -> Completion + Send>;
 struct Session {
     process: Option<ProcessKey>,
     send: Consumer,
+    mirror_bytes: u64,
     pages: Vec<(u64, ObjectId, Generation, u64)>,
 }
 thread_local! { static SESSION:RefCell<Option<Session>>=const {RefCell::new(None)}; }
-pub fn start(send: Consumer) {
+pub fn start(send: Consumer, mirror_bytes: u64, _stage_steps: u64) {
     SESSION.with_borrow_mut(|s| {
         assert!(
             s.replace(Session {
                 process: None,
                 send,
+                mirror_bytes,
                 pages: Vec::new()
             })
             .is_none()
@@ -42,7 +44,7 @@ pub fn issue(core: &Anka64Core, fabric: &Fabric, word: u32) -> Completion {
         assert_eq!(obj.state, ObjectState::Sealed);
         let generation = obj.generation;
         let supervisor = core.privilege == Privilege::Supervisor;
-        let trap_vector = 2 << 20;
+        let trap_vector = s.mirror_bytes;
         let pc = if supervisor {
             assert_eq!(core.pc, core.trap_vector);
             assert_eq!(
@@ -56,7 +58,7 @@ pub fn issue(core: &Anka64Core, fabric: &Fabric, word: u32) -> Completion {
                 s.pages.push(key);
                 s.pages.len() - 1
             });
-            assert!(page < 512);
+            assert!((page as u64) < trap_vector / 4096);
             (page as u64) * 4096 + (offset & 4095)
         };
         (s.send)(Instruction {

@@ -14,7 +14,7 @@ import sys
 import time
 
 sys.dont_write_bytecode = True
-from prepare import ANKA, HERE, OUT, ROOT, build, instrument, relay, qemu
+from prepare import clean_environment, ANKA, HERE, OUT, ROOT, build, instrument, relay, qemu
 
 TASKS = ("compile-main", "compile-transform", "link")
 BIN = OUT / "target/release"
@@ -144,10 +144,7 @@ def main():
         ap.error("Anka must be separate from the benchmark output")
     OUT.mkdir(parents=True,exist_ok=True)
     os.environ["GIT_OPTIONAL_LOCKS"]="0"
-    # Never inherit trace, fault-injection or configuration overrides.
-    for name in list(os.environ):
-        if name.startswith("ANKA_"):
-            del os.environ[name]
+    clean_environment("ANKA_")
     os.environ["TMPDIR"]=str(OUT)
     initial=provenance()
     info=dict(anka_head=command("git","rev-parse","HEAD",cwd=ANKA),anka_digest=initial,

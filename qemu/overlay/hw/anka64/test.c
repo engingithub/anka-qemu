@@ -9,6 +9,8 @@
 #include "qemu/cutils.h"
 #include "anka_fabric.h"
 
+static AfLimits limits;
+
 static uint64_t checked(AfResult r, const char *op)
 {
     if (r.status != AF_OK) {
@@ -51,8 +53,8 @@ static uint64_t irq_schedule(const char *key, bool admitted)
     const char *s = g_getenv(key);
     uint64_t step = 0;
     if (s && (!admitted || qemu_strtou64(s, NULL, 10, &step) ||
-              !step || step > 100000)) {
-        error_report("%s requires ANKA_FRAMES and a step in 1..100000", key);
+              !step || step > limits.diagnostic_steps)) {
+        error_report("%s requires ANKA_FRAMES and a step in 1..%" PRIu64, key, limits.diagnostic_steps);
         exit(1);
     }
     return step;
@@ -72,9 +74,9 @@ static void kernel_init(MachineState *ms, const uint8_t *image, size_t len)
         int byte;
         size_t count = 0;
         while ((byte = fgetc(stdin)) != EOF) {
-            if (++count > AF_CONSOLE_LIMIT) {
+            if (++count > limits.console_bytes) {
                 af_kernel_close(id);
-                error_report("Anka64 console input exceeds 65536 bytes");
+                error_report("Anka64 console input exceeds %" PRIu64 " bytes", limits.console_bytes);
                 exit(1);
             }
             checked(af_application_input(id, byte), "input");
@@ -87,8 +89,8 @@ static void kernel_init(MachineState *ms, const uint8_t *image, size_t len)
     }
     AfDispatch d = af_kernel_next(id, 0, 0, 0, 0, 0);
     if (d.status != AF_ISSUE || d.supervisor || !d.ticket ||
-        !d.value || d.value > (2u << 20) || (d.value & 3) ||
-        d.vector < d.value || (d.vector & 4095) || d.vector > (2u << 20) ||
+        !d.value || d.value > limits.mirror_bytes || (d.value & 3) ||
+        d.vector < d.value || (d.vector & 4095) || d.vector > limits.mirror_bytes ||
         (linked ? d.pc != d.vector + 16 : (d.pc || d.value != len))) {
         af_kernel_close(id);
         error_report("Anka kernel did not admit the development child");
@@ -108,6 +110,8 @@ static void kernel_init(MachineState *ms, const uint8_t *image, size_t len)
     memory_region_add_subregion(get_system_memory(), 0, &rom);
     CPUState *cpu = cpu_create(ms->cpu_type);
     CPUAnkaState *e = cpu_env(cpu);
+    e->step_limit = limits.kernel_steps;
+    e->console_limit = limits.console_bytes;
     e->kernel = id;
     e->console = console != NULL;
     e->ticket = d.ticket;
@@ -124,8 +128,22 @@ static void board_init(MachineState *ms)
 {
     static MemoryRegion mirror;
     static Error *blocker;
-    size_t limit = !g_strcmp0(g_getenv("ANKA_KERNEL"), "linked") ? (4u << 20) : 4096;
-    g_autofree uint8_t *image = g_malloc(limit + 1);
+    if (af_version() != AF_ABI_VERSION) {
+        error_report("Anka Fabric ABI mismatch");
+        exit(1);
+    }
+    limits = af_limits();
+    if (!limits.max_modules) {
+        error_report("Invalid Anka run profile");
+        exit(1);
+    }
+    bool linked = !g_strcmp0(g_getenv("ANKA_KERNEL"), "linked");
+    size_t limit = linked ? limits.bundle_bytes : 4096;
+    g_autofree uint8_t *image = g_try_malloc(limit + 1);
+    if (!image) {
+        error_report("Anka64 image buffer allocation failed");
+        exit(1);
+    }
     size_t len = 0;
     const char *manifest = g_getenv("ANKA_FRAMES");
     const char *revoke = g_getenv("ANKA_REVOKE_AFTER");
@@ -141,11 +159,8 @@ static void board_init(MachineState *ms)
         fclose(fp);
     }
     if (!len || len > limit || len % 4) {
-        error_report("anka64-test needs -kernel RAW (4..4096 bytes, multiple of 4)");
-        exit(1);
-    }
-    if (af_version() != AF_ABI_VERSION) {
-        error_report("Anka Fabric ABI mismatch");
+        error_report("anka64-test needs -kernel %s (4..%zu bytes, multiple of 4)",
+                     linked ? "ANKAQM01" : "RAW", limit);
         exit(1);
     }
     error_setg(&blocker, "Anka64 Fabric migration is unsupported");
@@ -220,6 +235,7 @@ static void board_init(MachineState *ms)
     memory_region_add_subregion(get_system_memory(), 0, &mirror);
     cpu = cpu_create(ms->cpu_type);
     env = cpu_env(cpu);
+    env->step_limit = limits.diagnostic_steps;
     env->machine = m;
     env->context = ctx;
     env->text = text;
@@ -231,16 +247,16 @@ static void board_init(MachineState *ms)
     }
     const char *data_revoke = g_getenv("ANKA_REVOKE_DATA_AFTER");
     if (data_revoke && (qemu_strtou64(data_revoke, NULL, 10, &env->data_revoke_after) ||
-                        !env->data_revoke_after || env->data_revoke_after > 100000)) {
-        error_report("ANKA_REVOKE_DATA_AFTER must be 1..100000");
+                        !env->data_revoke_after || env->data_revoke_after > limits.diagnostic_steps)) {
+        error_report("ANKA_REVOKE_DATA_AFTER must be 1..%" PRIu64, limits.diagnostic_steps);
         exit(1);
     }
     env->timer_after = irq_schedule("ANKA_TIMER_AFTER", env->frames);
     env->device_after = irq_schedule("ANKA_DEVICE_AFTER", env->frames);
     env->length = len;
     if (revoke && (qemu_strtou64(revoke, NULL, 10, &env->revoke_after) ||
-                   !env->revoke_after || env->revoke_after > 100000)) {
-        error_report("ANKA_REVOKE_AFTER must be 1..100000");
+                   !env->revoke_after || env->revoke_after > limits.diagnostic_steps)) {
+        error_report("ANKA_REVOKE_AFTER must be 1..%" PRIu64, limits.diagnostic_steps);
         exit(1);
     }
     env->trace = g_strcmp0(g_getenv("ANKA_TRACE"), "1") == 0;

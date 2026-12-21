@@ -1,11 +1,11 @@
 //! Bootstrap the real guest linker and export independent all-Rust traces.
+#[path = "../bridge/src/limits.rs"]
+mod limits;
 use anka::anka64::{
     core::dispatch::Completion,
     desc::Sem,
     dev_compiler::{bootstrap_extended_ccb, compile_c_with_extended_ccb},
-    dev_runner::{
-        DeveloperExecutionAuthority, DevelopmentRunConfig, run_development_modules_stepped,
-    },
+    dev_runner::{DeveloperExecutionAuthority, run_development_modules_stepped},
     dev_shell::DeveloperIngressAuthority,
     isa::decode,
     os::ProcessResult,
@@ -24,12 +24,7 @@ fn reference(linker: &[u8], name: &str, modules: &[&[u8]], fault: bool) {
         &DeveloperExecutionAuthority::provision(),
         linker,
         modules,
-        DevelopmentRunConfig {
-            quantum: 32,
-            max_rounds: 4096,
-            dispatch_limit: 131072,
-            ..Default::default()
-        },
+        limits::policy().unwrap().app,
         move |i| {
             let backend = if decode(i.word).desc.semantics == Sem::Movi {
                 "tcg"
@@ -55,6 +50,28 @@ fn reference(linker: &[u8], name: &str, modules: &[&[u8]], fault: bool) {
 }
 
 fn main() {
+    let p = limits::policy().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--limits")) {
+        println!("quantum={}", p.app.quantum);
+        println!("max_rounds={}", p.app.max_rounds);
+        println!("dispatch_limit={}", p.app.dispatch_limit);
+        println!("socket_dispatch_limit={}", p.app.socket_dispatch_limit);
+        println!("virtual_limit={}", p.app.virtual_limit);
+        println!("supervisor_stack_size={}", p.app.supervisor_stack_size);
+        println!("child_stack_size={}", p.app.child_stack_size);
+        println!("max_modules={}", p.board.max_modules);
+        println!("bundle_bytes={}", p.board.bundle_bytes);
+        println!("console_bytes={}", p.board.console_bytes);
+        println!("mirror_bytes={}", p.board.mirror_bytes);
+        println!("diagnostic_steps={}", p.board.diagnostic_steps);
+        println!("kernel_steps={}", p.board.kernel_steps);
+        println!("tool_steps={}", p.board.tool_steps);
+        println!("stage_steps={}", p.board.stage_steps);
+        return;
+    }
     let source = fs::read(std::env::args_os().nth(1).expect("ankald.c")).unwrap();
     let compiler = bootstrap_extended_ccb().expect("extended CC_B");
     let image = compile_c_with_extended_ccb(&compiler, &source).expect("compile ankald");

@@ -66,9 +66,7 @@ def build(label):
 
 
 def clean_env():
-    for key in list(os.environ):
-        if key.startswith(("ANKA_", "PERF_", "NOP_")):
-            del os.environ[key]
+    prepare.clean_environment(("ANKA_", "PERF_", "NOP_"))
     os.environ["GIT_OPTIONAL_LOCKS"] = "0"
 
 

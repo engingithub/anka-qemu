@@ -1,19 +1,34 @@
 """Package development inputs. Anka performs all parsing, linking and admission."""
 from pathlib import Path
+import subprocess
 import struct
 import sys
 
 
+def profile():
+    # Use the same Rust parser as the board, including upstream scheduler validation.
+    binary = Path(__file__).resolve().parents[1] / "build/target/release/anka-linker"
+    result = subprocess.run([binary, "--limits"], capture_output=True, text=True)
+    if result.returncode:
+        raise ValueError(result.stderr.strip())
+    return {key: int(value) for key, value in
+            (line.split("=") for line in result.stdout.splitlines())}
+
+
 def pack(linker, modules):
-    if not 1 <= len(modules) <= 64:
-        raise ValueError("expected 1..64 AOM modules")
+    limits = profile()
+    maximum = limits["max_modules"]
+    if not 1 <= len(modules) <= maximum:
+        raise ValueError(f"expected 1..{maximum} AOM modules")
     parts = []
-    remaining = (4 << 20) - 12 - 4 * (1 + len(modules))
+    remaining = limits["bundle_bytes"] - 12 - 4 * (1 + len(modules))
+    if remaining < 1 + len(modules):
+        raise ValueError("application exceeds bundle_bytes")
     for path in [linker, *modules]:
         with Path(path).open("rb") as source:
             data = source.read(remaining + 1)
         if not data or len(data) > remaining:
-            raise ValueError("empty input or application exceeds 4 MiB")
+            raise ValueError("empty input or application exceeds bundle_bytes")
         remaining -= len(data)
         parts.append(data)
     header = struct.pack(f"<8sI{len(parts)}I", b"ANKAQM01", len(parts), *map(len, parts))
@@ -29,7 +44,7 @@ if __name__ == "__main__":
 
 
 def compile_examples(anka, root, dest):
-    """Reuse Anka's protected native stage-3 emitter for the console fixtures."""
+    """Reuse Anka's protected native stage-3 emitter for console and module-count fixtures."""
     sys.path.insert(0, str(anka / "scripts"))
     from test_anka110_short_circuit import NativeLogic
     import ctypes
@@ -40,9 +55,9 @@ def compile_examples(anka, root, dest):
     NativeLogic.setUpClass()
     try:
         compiler = NativeLogic()
-        for source in [root / "examples/echo.c", root / "tests/console_limits.c",
-                       anka / "userspace/bin/typed_input_probe.c"]:
-            status, _ = compiler.compile(source.read_bytes(), 1048576, protected=True, structures=policy)
+
+        def emit(source, contents):
+            status, _ = compiler.compile(contents, 1048576, protected=True, structures=policy)
             if status:
                 raise RuntimeError(f"{source}: AnkaCC2 rejected source ({status})")
             size = compiler.lib.tc_get(49224)
@@ -50,6 +65,15 @@ def compile_examples(anka, root, dest):
                 raise RuntimeError(f"{source}: invalid module size {size}")
             data = ctypes.create_string_buffer(size)
             compiler.lib.tc_copy(data, size)
-            (dest / (source.stem + ".aom")).write_bytes(data.raw)
+            source.write_bytes(data.raw)
+
+        for source in [root / "examples/echo.c", root / "tests/console_limits.c",
+                       anka / "userspace/bin/typed_input_probe.c"]:
+            emit(dest / (source.stem + ".aom"), source.read_bytes())
+        many = dest / "profile-modules"
+        many.mkdir(exist_ok=True)
+        for index in range(65):
+            name = "main" if index == 0 else f"unit{index}"
+            emit(many / f"{index}.aom", f"int {name}(){{return 42;}}".encode())
     finally:
         NativeLogic.doClassCleanups()

@@ -121,4 +121,5 @@ PY
     cargo run --locked --release --quiet --bin anka-linker -- "$anka/userspace/system/compiler/ankald.c" >applications.tsv 2>linker.log ||
         { tail -20 linker.log; exit 1; }
     "$root/qemu/compile.sh"
+    python3 -B "$root/tests/resource_profiles.py"
 fi

@@ -2,6 +2,8 @@
 
 Status — Q06.1a covers raw bytecode. Q06.2 adds linked development applications. Q06.3 provides a bounded console. The baseline is Anka 3c9979b with local changes including the QEMU frame feature and ongoing kernel work. Source references are relative to the selected Anka checkout under `src/anka64/`.
 
+Fabric ABI 5 exposes the validated [run profiles](run-profiles.md) through `af_limits`. The limits below describe the default configuration.
+
 ## Run the development child
 
 ```bash

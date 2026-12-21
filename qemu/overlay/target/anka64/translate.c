@@ -17,7 +17,7 @@ static const char *fault_name(unsigned reason);
 static void check_budget(CPUAnkaState *e)
 {
     /* Bound retained Fabric history in the single-program diagnostic VM. */
-    if (e->steps >= 100000) {
+    if (e->steps >= e->step_limit) {
         error_report("Anka64 diagnostic step limit");
         anka_stop(env_cpu(e), 1);
     }
@@ -289,9 +289,13 @@ static bool trans_HALT(DisasContext *ctx, arg_HALT *a)
  * use the worker's already fetched word and its live process context. */
 void HELPER(anka_kernel)(CPUAnkaState *e, uint32_t word, uint32_t rd, uint64_t value)
 {
-    if (e->issued_word != word || !e->ticket || e->steps >= 100000) {
+    if (e->issued_word != word || !e->ticket || e->steps >= e->step_limit) {
         af_kernel_close(e->kernel);
-        error_report("Kernel ticket mismatch or step limit");
+        if (e->steps >= e->step_limit) {
+            error_report("Kernel step limit %" PRIu64, e->step_limit);
+        } else {
+            error_report("Kernel ticket mismatch");
+        }
         anka_stop(env_cpu(e), 1);
     }
     if (e->trace) {
@@ -326,7 +330,7 @@ void HELPER(anka_kernel)(CPUAnkaState *e, uint32_t word, uint32_t rd, uint64_t v
             if (r.status == AF_OK && r.value == AF_CONSOLE_END) {
                 break;
             }
-            if (i >= AF_CONSOLE_LIMIT || r.status != AF_OK || r.value > 255 ||
+            if (i >= e->console_limit || r.status != AF_OK || r.value > 255 ||
                 fputc(r.value, stdout) == EOF) {
                 af_kernel_close(e->kernel);
                 error_report("Anka64 console output failed");

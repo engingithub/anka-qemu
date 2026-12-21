@@ -2,7 +2,7 @@
 #define ANKA_FABRIC_H
 #include <stdint.h>
 
-#define AF_ABI_VERSION 4
+#define AF_ABI_VERSION 5
 enum { AF_OK, AF_FAULT, AF_INVALID, AF_DENIED, AF_INTERNAL };
 enum { AF_USER, AF_SUPERVISOR };
 enum { AF_R=1, AF_W=2, AF_X=4, AF_A=8 };
@@ -26,6 +26,12 @@ typedef struct { uint32_t status, reserved; uint64_t value; AfFault fault; } AfR
 extern "C" {
 #endif
 uint32_t af_version(void);
+/* Zero max_modules indicates a configuration error. */
+typedef struct {
+    uint64_t max_modules, bundle_bytes, console_bytes, mirror_bytes;
+    uint64_t diagnostic_steps, kernel_steps, tool_steps, stage_steps;
+} AfLimits;
+AfLimits af_limits(void);
 uint32_t af_is_illegal(uint32_t word);
 /* Trusted host setup. Object and domain IDs are local to their machine.
  * Machine destruction invalidates all child contexts. */
@@ -50,7 +56,7 @@ typedef struct {
 } AfDispatch;
 AfResult af_kernel_open(void);
 AfResult af_application_open(void);
-enum { AF_CONSOLE_END = 256, AF_CONSOLE_LIMIT = 65536 };
+enum { AF_CONSOLE_END = 256 };
 /* Start input with AF_CONSOLE_END, then stage bytes before the first ticket.
  * Read completed output by index until AF_CONSOLE_END, before closing. */
 AfResult af_application_input(uint64_t id, uint32_t byte);
