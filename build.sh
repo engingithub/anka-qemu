@@ -22,7 +22,8 @@ fixtures = pathlib.Path(sys.argv[1]) / "src/anka64/userspace_rebuild"
 pathlib.Path("fixtures.rs").write_text("".join(
     f'#[path = {json.dumps(str(fixtures / path), ensure_ascii=False)}] mod {name};\n'
     for name, path in [("tc140", "static_storage_execution_cases.rs"),
-                       ("tc142", "unions_locale_fixtures/mod.rs")]))
+                       ("tc142", "unions_locale_fixtures/mod.rs"),
+                       ("tc144", "calls_fixtures/mod.rs")]))
 pathlib.Path("Cargo.toml").write_text("""[workspace]
 [package]
 name = "anka-qemu-export"
@@ -44,7 +45,8 @@ path = "../src/linker.rs"
 anka = { path = %s, features = ["qemu-frames", "qemu-kernel"] }
 """ % json.dumps(sys.argv[1],ensure_ascii=False))
 PY
-cargo run --bin anka-qemu-export --quiet 2>cargo.log || { cat cargo.log >&2; exit 1; }
+cp "$root/bridge/Cargo.lock" Cargo.lock
+cargo run --locked --bin anka-qemu-export --quiet 2>cargo.log || { cat cargo.log >&2; exit 1; }
 if grep -q '^warning:' cargo.log; then echo "Cargo warnings recorded in build/cargo.log"; fi
 git -C "$anka" rev-parse HEAD > anka-revision.txt
 git --no-optional-locks -C "$anka" status --short -- src Cargo.toml Cargo.lock >> anka-revision.txt
@@ -73,7 +75,7 @@ fi
 # Build the diagnostic library first. Leave Cargo's default output free of
 # staged transactions and physical inspection when the build finishes.
 bridge_cargo() {
-    cargo "$@" 2>bridge-cargo.log || { cat bridge-cargo.log >&2; exit 1; }
+    cargo --locked "$@" 2>bridge-cargo.log || { cat bridge-cargo.log >&2; exit 1; }
 }
 bridge_cargo test --quiet --lib
 check_bridge() {
@@ -116,7 +118,7 @@ sys.path.insert(0, str(root / "qemu"))
 from application import compile_examples
 compile_examples(anka, root, Path.cwd())
 PY
-    cargo run --release --quiet --bin anka-linker -- "$anka/userspace/system/compiler/ankald.c" >applications.tsv 2>linker.log ||
+    cargo run --locked --release --quiet --bin anka-linker -- "$anka/userspace/system/compiler/ankald.c" >applications.tsv 2>linker.log ||
         { tail -20 linker.log; exit 1; }
     "$root/qemu/compile.sh"
 fi

@@ -1,0 +1,4 @@
+task,tool,static_words,static_nops,symbols,steps,other_steps,nops,unique_sites,output_words,output_nops
+compile-main,stage3,72008,0,221,127058,340,0,0,22,0
+compile-transform,stage3,72008,0,221,213774,340,0,0,72,0
+link,ankald,21222,0,73,216190,0,0,0,94,0

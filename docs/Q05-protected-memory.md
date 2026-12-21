@@ -1,6 +1,6 @@
 # Q05 — Fabric memory and protected control flow
 
-Q04 and Q05 cover all 53 descriptors across the raw and admitted profiles. The raw board covers 42, and frame admission enables nine pointer instructions. Protected TRAP and supervisor ERET complete the diagnostic instruction set.
+The decoder covers 57 descriptors. The raw board supports 42 instructions. The diagnostic frame tests exercise nine pointer instructions, protected TRAP and supervisor ERET. The four TC144 instructions PFUNC, PCALL, PARG and PVA require protected execution. Q05 tests their rejection in raw mode. [Q06](Q06-kernel-interface.md) tests successful execution with linked call metadata.
 
 ## Reproduce
 
@@ -29,7 +29,7 @@ The [control bridge](../bridge/src/control.rs) keeps a separate stack of return 
 
 ## Evidence
 
-The [Rust generator](../src/q05.rs) records 52 cases in `build/q05/cases.tsv`. The [verifier](../qemu/verify.py) compares 1,347 attempted steps, including the final PC, register file, flags and outcome for all 47 fault cases. It checks all 4,096 bytes at termination for 49 cases. QEMU reads through the guest context after termination, before process exit. Those diagnostic reads are additional Fabric transactions. For the three revoked cases, the verifier requires StaleGeneration on readback and makes no byte comparison. The harness does not compare every internal Fabric transaction.
+The [Rust generator](../src/q05.rs) records 56 cases in `build/q05/cases.tsv`. The [verifier](../qemu/verify.py) compares 1,367 attempted steps, including the final PC, register file, flags and outcome for all 51 fault cases. It checks all 4,096 bytes at termination for 53 cases. QEMU reads through the guest context after termination, before process exit. Those diagnostic reads are additional Fabric transactions. For the three revoked cases, the verifier requires StaleGeneration on readback and makes no byte comparison. The harness does not compare every internal Fabric transaction.
 
 For each of the seven operations, three programs test MAX + 1, MAX + 0x8001 and zero minus one. Wrapping the first two would reach sealed text and writable data respectively. The verifier requires TranslationFault, an unchanged PC, registers and flags, and an intact seeded page independently of agreement between Rust and QEMU. The boundaries program checks that exact subtraction to zero still succeeds. The Kleis gate runs 67 checked-addressing examples and requires explicit disproof of all 67 false witnesses.
 
@@ -45,7 +45,7 @@ cmp build/frames/nested.rust.tsv build/frames/nested.qemu.tsv
 
 The nested program passes a local through a pointer slot. A callee increments its value from 42 to 43. Expect `Anka64 FRAME EXIT pc=52 steps=19 r0=43`. The diagnostic board stops after the root PUNFRAME immediately before its RET. It has no caller to supply root return authority. Nested RET executes normally. A tag can remain visible after a scope ends. Dereferencing that expired token faults.
 
-The trusted host supplies raw code and a separate canonical Anka version 6 manifest via `ANKA_FRAMES`. The board appends the manifest at `align8(code_size)`, zeroes any four-byte gap and seals the combined image. Only code receives RX permission. The manifest must be a nonempty multiple of eight bytes. The combined image must fit below the supervisor vector at 4096. The frame-only profile requires zero counts for literals, static objects and static references. The bridge reads code through Fabric and calls Anka's opt-in `qemu-frames` API. Anka validates the manifest against the instructions and binds it to the sealed image and stack generation. There is no artifact signature or OS enrollment in this profile. Without metadata the board stays raw. Invalid metadata stops loading.
+The trusted host supplies raw code and a separate canonical Anka version 7 manifest via `ANKA_FRAMES`. The board appends the manifest at `align8(code_size)`, zeroes any four-byte gap and seals the combined image. Only code receives RX permission. The manifest must be a nonempty multiple of eight bytes. The combined image must fit below the supervisor vector at 4096. The frame-only profile requires zero counts for literals, static objects and static references. The bridge reads code through Fabric and calls Anka's opt-in `qemu-frames` API. Anka validates the manifest against the instructions and binds it to the sealed image and stack generation. There is no artifact signature or OS enrollment in this profile. Without metadata the board stays raw. Invalid metadata stops loading.
 
 The stack replaces the raw data page at 0x8000–0x8fff with one RW grant in a private domain. Initial SP is 0x9000. The bridge blocks scalar data access, raw call hooks, remapping and domain sharing for this context. Protected stack dumps and in-place resets are unsupported. Start a fresh machine to reset the program.
 
@@ -53,7 +53,7 @@ The stack replaces the raw data page at 0x8000–0x8fff with one RW grant in a p
 
 - [Rust bridge](../bridge/src/frames.rs) keeps pointer authority in Anka. For pointer instructions and protected CALL/RET, a TCG helper checks the expected PC and admitted word and invokes one Anka core step with a live Fabric fetch. It copies out register values, tag bits and depths. These operations share the reference semantics.
 - [TCG](../qemu/overlay/target/anka64/translate.c) executes scalar instructions. Rust checks the fetched word, tagged operands and expected next PC. Every scalar destination commits through `write_register`, including same-value writes to either lane. Bit i in the trace denotes the pair starting at register 2i. No guest register can supply a tag.
-- [Fixtures](../src/frames.rs) compare 117 steps across 12 programs with a separate all-Rust execution. Tests cover all nine pointer opcodes, nested calls, all four payload widths, stale locals, same-value writes, copied integers, arithmetic fault priority, bounds, slot alignment and skipped frame exit. The [native verifier](../qemu/verify.py) also checks code and stack revocation, 16 invalid images or manifests, raw rejection and stack dump denial. These tests check integration and scalar translation. They do not independently prove the shared Rust pointer implementation.
+- [Fixtures](../src/frames.rs) compare 117 steps across 12 programs with a separate all-Rust execution. Tests cover the nine frame and pointer opcodes, nested calls, all four payload widths, stale locals, same-value writes, copied integers, arithmetic fault priority, bounds, slot alignment and skipped frame exit. The [native verifier](../qemu/verify.py) also checks code and stack revocation, 19 admission rejections including a v6 manifest, raw rejection and stack dump denial. These tests check integration and scalar translation. They do not independently prove the shared Rust pointer implementation.
 
 ## Protected events
 

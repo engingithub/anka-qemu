@@ -160,7 +160,7 @@ def check_suite(suite):
         for op in "ld st ldb stb ldh sth xchg call ret".split():
             if codes[op] not in executed:
                 raise SystemExit(f"Missing successful {op}")
-        if (len(seen), faults, pages, revoked_pages) != (52, 47, 49, 3):
+        if (len(seen), faults, pages, revoked_pages) != (56, 51, 53, 3):
             raise SystemExit(f"Incomplete Q05 coverage: {len(seen)}, {faults}, {pages}, {revoked_pages}")
         print(f"Q05: {len(seen)} programs, {steps} matching steps, {faults} precise faults, "
               f"{pages} matching data pages, {revoked_pages} revoked readbacks denied")
@@ -223,6 +223,7 @@ def check_frames():
         for malformed in (original[:-8], original+bytes(8), bytes(len(original)),
                           original[:8]+struct.pack("<Q", 2)+original[16:-24],
                           original[:8]+struct.pack("<Q", 3)+original[16:],
+                          original[:8]+struct.pack("<Q", 6)+original[16:],
                           original[:96]+bytes(8)+original[104:]):
             meta.write_bytes(malformed)
             run(test, "frame admission failed", ANKA_FRAMES=str(meta))
@@ -234,7 +235,7 @@ def check_frames():
             test.write_bytes(raw)
             run(test, "frame admission failed", ANKA_FRAMES=str(meta))
     print(f"Q05 frames: {len(success)+len(failures)} programs, {steps} matching steps, "
-          "9 pointer opcodes, 2 revocations and 18 admission rejections")
+          "9 pointer opcodes, 2 revocations and 19 admission rejections")
 
 
 check_frames()
@@ -340,9 +341,10 @@ def check_applications():
     root = build / "applications"
     linker = build / "ankald.bin"
     cases = (build / "applications.tsv").read_text().splitlines()
-    if len(cases) != 6:
-        raise SystemExit(f"Missing TC140/TC142 cases: {cases}")
+    if len(cases) != 10:
+        raise SystemExit(f"Missing TC140/TC142/TC144 cases: {cases}")
     total = 0
+    required = {codes[name]: name for name in ("pfunc", "pcall", "parg", "pva")}
     with tempfile.TemporaryDirectory(dir=build) as tmp:
         path = Path(tmp) / "linked"
         for case in cases:
@@ -361,6 +363,10 @@ def check_applications():
                                 min(len(rows), len(trace)))
                 raise SystemExit(f"{name} mismatch at {mismatch}: "
                                  f"{rows[mismatch:mismatch+2]} vs {trace[mismatch:mismatch+2]}")
+            if not error:
+                for row in expected:
+                    word = int(row.split()[1].split("=")[1], 16)
+                    required.pop(word & 0xfc000000, None)
             if name == "stage3-complete":
                 pcs = [int(row.split()[0][3:]) for row in expected]
                 vector = pcs[0] - 16
@@ -368,11 +374,13 @@ def check_applications():
                         vector + 20, vector + 24, vector + 28, vector]:
                     raise SystemExit("Missing second code page or authenticated launcher return")
             total += len(expected)
+        if required:
+            raise SystemExit(f"Missing successful protected calls coverage {list(required.values())}")
         bad = Path(tmp) / "bad.aom"
         legacy = bytearray((root / "stage3-static_alias-0.aom").read_bytes())
-        if struct.unpack_from("<Q", legacy, 8)[0] != 4:
-            raise SystemExit("Expected compact AOM v4 fixture")
-        struct.pack_into("<Q", legacy, 8, 2)
+        if struct.unpack_from("<Q", legacy, 8)[0] != 6:
+            raise SystemExit("Expected AOM v6 fixture")
+        struct.pack_into("<Q", legacy, 8, 4)
         bad.write_bytes(legacy)
         path.write_bytes(pack(linker, [bad]))
         if run(path, "did not admit", ANKA_KERNEL="linked"):
@@ -383,7 +391,7 @@ def check_applications():
             path.write_bytes(data)
             if run(path, "did not admit", ANKA_KERNEL="linked"):
                 raise SystemExit("Dispatched an invalid application")
-    print(f"Q06.2: {len(cases)} TC140/TC142 programs, {total} matching steps, 5 input rejections")
+    print(f"Q06.2: {len(cases)} TC140/TC142/TC144 programs, {total} matching steps, 5 input rejections")
 
 
 check_applications()

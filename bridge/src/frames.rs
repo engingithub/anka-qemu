@@ -383,7 +383,7 @@ mod tests {
         a.punframe();
         a.ret();
         let words = a.words_mut();
-        let metadata = [1345400887u64, 6, 20, 1, 0, 20, 16, 1, 0, 8, 8, 1, 0, 0, 0];
+        let metadata = [1345400887u64, 7, 20, 1, 0, 20, 16, 1, 0, 8, 8, 1, 0, 0, 0];
         let text = af_object(id, 0, 24 + 8 * metadata.len() as u64).value;
         for (i, &word) in metadata.iter().enumerate() {
             assert_eq!(af_initialize(id, text, 24 + 8 * i as u64, 8, word), ok(0));

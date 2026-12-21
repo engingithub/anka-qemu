@@ -81,4 +81,18 @@ fn main() {
             case.fault,
         );
     }
+    for label in [
+        "stage3/local_callback",
+        "stage3/fixed_16",
+        "stage3/variadic_scalars",
+        "stage3/expired_cursor",
+    ] {
+        let case = tc144::CASES.iter().find(|c| c.name == label).unwrap();
+        reference(
+            &image.bytes,
+            &label.replace('/', "-"),
+            case.modules,
+            case.fault,
+        );
+    }
 }

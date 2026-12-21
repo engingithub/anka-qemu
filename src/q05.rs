@@ -193,6 +193,10 @@ pub fn generate() -> io::Result<()> {
         ("pframe", |a| a.pframe(0)),
         ("plocal", |a| a.plocal(0, 0)),
         ("punframe", Asm64::punframe),
+        ("pfunc", |a| a.pfunc(1)),
+        ("pcall", Asm64::pcall),
+        ("parg", |a| a.parg(0, 0)),
+        ("pva", |a| a.pva(0, 2, 0)),
     ];
     for &(name, emit) in pointer {
         let mut a = setup();

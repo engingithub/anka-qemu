@@ -49,7 +49,7 @@ def instrument():
         replace(path, opening, opening+"\n        let _perf = super::observe::transaction(&request);")
 
 
-def build(name):
+def build(name, *, main="main.rs", locked=False):
     out = OUT / name
     out.mkdir(exist_ok=True)
     src = ANKA if name=="reference" else out / "anka"
@@ -76,10 +76,14 @@ path="handoff.rs"
     else:
         manifest += f'''[[bin]]
 name="{name}"
-path="../../../bench/main.rs"
+path="../../../bench/{main}"
 '''
     (out / "Cargo.toml").write_text(manifest)
     command = ["cargo","build","--release","--offline","--manifest-path",str(out/"Cargo.toml")]
+    if locked:
+        lock = (ROOT / "bridge/Cargo.lock").read_text()
+        (out / "Cargo.lock").write_text(lock.replace("anka-qemu-export", f"anka-perf-{name}"))
+        command.append("--locked")
     if name in ("profile", "nop"):
         command.extend(["--features","observe"])
     log = out/"build.log"
@@ -90,9 +94,9 @@ path="../../../bench/main.rs"
         raise RuntimeError(f"Cargo failed, see {log}")
 
 
-def relay():
+def relay(*, source="relay.rs", workload="work.rs"):
     a = snapshot("relay")
-    shutil.copyfile(HERE/"relay.rs", a/"relay.rs")
+    shutil.copyfile(HERE/source, a/"relay.rs")
     with (a/"mod.rs").open("a") as f:
         f.write("\npub mod relay;\n")
     anchor = "// 3. Execute (semantic dispatch)"
@@ -141,7 +145,7 @@ def relay():
     (OUT/"relay/handoff.rs").write_text('fn main(){perf_bridge::kernel::handoff::run();}\n')
     with kernel.open("a") as f:
         f.write(f'\n#[path={json.dumps(str(HERE/"handoff.rs"))}] pub mod handoff;\n')
-        f.write(f'\n#[path={json.dumps(str(HERE/"work.rs"))}] mod work;\n')
+        f.write(f'\n#[path={json.dumps(str(HERE/workload))}] mod work;\n')
 
 
 def qemu():

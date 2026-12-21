@@ -1,0 +1,11 @@
+guest_rejections,offset,single_bit_cases,task
+96,880,768,compile-main
+96,976,768,compile-main
+96,1072,768,compile-main
+96,1344,768,compile-main
+96,1440,768,compile-main
+96,1536,768,compile-main
+96,1632,768,compile-main
+96,872,768,compile-transform
+96,968,768,compile-transform
+96,1064,768,compile-transform

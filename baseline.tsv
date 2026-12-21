@@ -45,6 +45,10 @@ opcode	name	format	operands	semantics	memory	flags
 2c	pframe	S	ManifestIndex	PointerFrame	None	None
 2d	plocal	I	RdImm	PointerLocal	None	None
 2e	punframe	S	NoOps	PointerUnframe	None	None
+2f	pfunc	B	Off	PointerFunction	None	None
+31	pcall	S	NoOps	PointerCall	None	None
+33	parg	I	RdImm	PointerArgument	None	None
+35	pva	R	PointerVa	PointerVa	None	None
 30	b	B	CondOff	Branch	None	None
 32	call	B	Off	Call	None	None
 38	ret	S	NoOps	Ret	None	None

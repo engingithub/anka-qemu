@@ -1,0 +1,13 @@
+maximum,minimum,mode,paired_median,task
+1.51,1.352,reference,1.424,compile-main
+1.506,1.33,profile,1.428,compile-main
+1.765,1.619,handoff,1.742,compile-main
+1.908,1.747,qemu,1.782,compile-main
+1.538,1.494,reference,1.532,compile-transform
+1.523,1.414,profile,1.515,compile-transform
+2.356,1.386,handoff,1.839,compile-transform
+1.938,1.803,qemu,1.856,compile-transform
+2.259,1.822,reference,2.018,link
+2.303,1.911,profile,1.966,link
+2.922,1.668,handoff,2.581,link
+2.814,2.371,qemu,2.497,link

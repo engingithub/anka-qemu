@@ -2,6 +2,12 @@
 
 Anka-QEMU is an experimental execution engine for Anka64. Its central question is whether we can accelerate the guest compiler and regression workloads while preserving the behavior of Anka’s reference implementation.
 
+## Updating from Anka
+
+With the three sibling checkouts, run `python3 -B ../anka-cranelift/scripts/sync_anka.py` here to rebuild QEMU, regenerate Cranelift fixtures and exercise them together. Add `--watch` for continuous local verification. The coordinator requires the sibling Anka source used by Cranelift. The standalone QEMU build still accepts other `ANKA_SRC` paths.
+
+The sibling project maintains the [synchronization guide](https://github.com/engingithub/anka-cranelift/blob/main/docs/sync-anka.md) and [Anka64 platform roadmap](https://github.com/engingithub/anka-cranelift/blob/main/docs/Anka64-self-hosting.md).
+
 ## Project boundary
 
 **Anka defines the architecture. Treat the Anka checkout selected by `ANKA_SRC` as read-only.** Anka owns the ISA, Fabric authorization, protected execution, kernel behavior and Kleis contracts. When Anka changes, adapt the emulator and its tests here.
@@ -14,7 +20,9 @@ Anka-QEMU is an experimental execution engine for Anka64. Its central question i
 
 Start by timing the same guest compiler and linker workloads on Anka’s Rust interpreter and QEMU. Record the Anka revision, local changes, inputs and build settings. Separate startup and bridge costs from guest execution time. Profile instruction frequencies and Fabric operations before choosing what to optimize.
 
-Evaluate native scalar translation, basic blocks and authorized memory access against the reference. Compare compiler output, architectural state, pointer authority and fault behavior. The longer-term tests are a self-hosted compiler fixed point and an embeddable engine that could run regression workloads without starting a VM per test. Speedup and upstream adoption remain open questions.
+Evaluate native scalar translation, basic blocks and authorized memory access against the reference. Compare compiler output, architectural state, pointer authority and fault behavior. The [C03.15 compiler fixed point](docs/C03.15-cc2-fixed-point.md) passed in a private QEMU build. An embeddable engine that runs regression workloads without starting a VM per test remains a longer-term goal. Speedup and upstream adoption remain open questions.
+
+Run `python3 -B bench/fixed_point.py` after the native build to reproduce the complete CC2 witness. Use `--small-only` to compare strict dispatch and batched execution against the independent two-file reference.
 
 ### Guest compiler and linker benchmarks
 
@@ -22,9 +30,11 @@ Run `python3 -B bench/run.py --runs 3` after the native build, or add `--rust-on
 
 The [original P1/P2 measurements](docs/P1-P2-guest-tools.md) and [P2.1 NOP analysis](docs/P2.1-nop-provenance.md) cover the earlier padded format. Their local results remain under `build/perf/`.
 
+[P2.3 paired timings](docs/P2.3-paired-timing.md) compare committed TC142 and TC143 releases. [P2.4 linker scan analysis](docs/P2.4-linker-scan.md) identifies a single validation loop for Anka to consider.
+
 ## Current status
 
-**Q05 diagnostic execution is complete.** The single-core QEMU 10.2.0 `anka64-test` machine executes all 53 Anka64 descriptors. It supports [scalar instructions](docs/Q04-scalar-translation.md), [Fabric data operations and protected CALL/RET](docs/Q05-protected-memory.md). An explicit version 6 frame manifest enables all nine protected pointer instructions. Protected TRAP, ERET and scheduled timer and device interrupts use a sealed diagnostic vector. The [Q06 kernel mode](docs/Q06-kernel-interface.md) runs raw bytecode and protected C applications through Anka’s scheduler and guest linker. Enrolled boot remains future work.
+**Q05 diagnostic execution is complete.** The single-core QEMU 10.2.0 `anka64-test` machine decodes all 57 Anka64 descriptors. It supports [scalar instructions](docs/Q04-scalar-translation.md), [Fabric data operations and protected CALL/RET](docs/Q05-protected-memory.md). The diagnostic profile uses protected frame manifest v7. Linked applications use AOM v6. The bridge delegates PFUNC, PCALL, PARG and PVA to Anka and rejects raw execution without frame authority. Protected TRAP, ERET and scheduled timer and device interrupts use a sealed diagnostic vector. The [Q06 kernel mode](docs/Q06-kernel-interface.md) runs raw bytecode and protected C applications through Anka’s scheduler and guest linker. Enrolled boot remains future work.
 
 See the [native board notes](docs/Q03-native-board.md) for build inputs, test coverage and limitations.
 
@@ -55,7 +65,7 @@ ANKA_SRC=/absolute/path/to/anka ./build.sh
 
 The first build downloads QEMU v10.2.0 scripts/decodetree.py and checks its SHA-256 before execution. Cargo may download dependencies. For an offline build with cached crates, set CARGO_NET_OFFLINE=true and QEMU_DECODER to the absolute path of a trusted local decodetree.py. An explicit override skips the pinned checksum.
 
-The native build compiles the selected checkout’s userspace `ankald.c` with extended CC_B. It runs six protected TC140 and TC142 fixtures through both Rust and QEMU. The 22-module locale case takes the longest. The normal build runs the Q01 decoder and reference loop, a differential Rust test, both C bridge suites and native QEMU tests. The first native build also downloads the QEMU source tarball and bootstraps missing tools locally. The optional theory checks use `KLEIS_BIN` (default `kleis` on PATH or `~/.cargo/bin/kleis`) and `KLEIS_ROOT` (default the sibling Kleis checkout). Use absolute paths for overrides. The bridge has been tested on macOS arm64.
+The generated Cargo workspace uses [the pinned bridge lockfile](bridge/Cargo.lock). The native build compiles the selected checkout’s userspace `ankald.c` with extended CC_B. It runs ten protected TC140, TC142 and TC144 fixtures through both Rust and QEMU. The 22-module locale case takes the longest. The normal build runs the Q01 decoder and reference loop, a differential Rust test, both C bridge suites and native QEMU tests. The first native build also downloads the QEMU source tarball and bootstraps missing tools locally. The optional theory checks use `KLEIS_BIN` (default `kleis` on PATH or `~/.cargo/bin/kleis`) and `KLEIS_ROOT` (default the sibling Kleis checkout). Use absolute paths for overrides. The bridge has been tested on macOS arm64.
 
 ## What to inspect after each change
 
@@ -81,7 +91,7 @@ The native build compiles the selected checkout’s userspace `ankald.c` with ex
 - **Q02 — [Rust Fabric bridge](docs/Q02-rust-fabric-bridge.md) · complete.** Verify authorization, transactions, revocation and fault records through a standalone C client.
 - **Q03 — [Native target and board](docs/Q03-native-board.md) · complete.** Build a single-core anka64-test board, reset at PC zero and execute sealed text through TCG with runtime Fabric checks.
 - **Q04 — [Scalar translation and differential tests](docs/Q04-scalar-translation.md) · complete.** Compare 33 scalar opcodes, all 16 branch encodings and 30 fault cases with Rust.
-- **Q05 — [Protected memory and control flow](docs/Q05-protected-memory.md) · complete for the diagnostic board.** Guest data access and protected calls run through the Rust bridge. Version 2 stack frames and register kinds are supported. Protected events restore the interrupted context through ERET.
+- **Q05 — [Protected memory and control flow](docs/Q05-protected-memory.md) · complete for the diagnostic board.** Guest data access and protected calls run through the Rust bridge. The current frame loader validates manifest v7 and protected register kinds. Protected events restore the interrupted context through ERET.
 - **Q06 — Operating environment and boot · in progress.** [Q06.3](docs/Q06-kernel-interface.md) keeps scheduling, process launch and services in Anka and yields one child instruction at a time to QEMU. The kernel path translates MOVI through TCG and delegates other instructions to the live Rust core. Preserve HB117 enrollment, artifact and attempt verification for hosted boot. Treat multicore, devices, snapshots and migration as later milestones. Keep snapshots disabled until protected state and replay rules are specified.
 
 References: [QEMU decodetree](https://www.qemu.org/docs/master/devel/decodetree.html), [TCG](https://www.qemu.org/docs/master/devel/tcg.html), [build system](https://www.qemu.org/docs/master/devel/build-system.html).

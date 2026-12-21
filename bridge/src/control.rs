@@ -15,6 +15,10 @@ pub extern "C" fn af_requires_frame(word: u32) -> u32 {
             | Sem::PointerFrame
             | Sem::PointerLocal
             | Sem::PointerUnframe
+            | Sem::PointerFunction
+            | Sem::PointerCall
+            | Sem::PointerArgument
+            | Sem::PointerVa
             | Sem::Eret // requires an outstanding event frame
     ) as u32
 }

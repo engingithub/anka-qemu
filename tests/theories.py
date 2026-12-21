@@ -15,6 +15,8 @@ if not (root / "stdlib/prelude.kleis").is_file():
     sys.exit("Set KLEIS_ROOT to a Kleis checkout containing stdlib/prelude.kleis")
 
 suites = {
+    "anka110_interactive_console": 92,
+    "anka110_interactive_console_false_witnesses": 92,
     "anka108_application_run": 29,
     "anka108_application_run_false_witnesses": 19,
     "anka108_typed_input": 116,

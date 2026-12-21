@@ -1,4 +1,4 @@
-//! Canonical v6 manifests and independent full-core reference runs.
+//! Canonical v7 manifests and independent full-core reference runs.
 use super::*;
 use anka::anka64::state::{AgentKind, CoreId, EventCause, FaultReason, Privilege};
 use std::fs;
@@ -22,14 +22,14 @@ fn emit_scheduled(
 ) -> io::Result<()> {
     let code = a.to_bytes();
     let len = code.len() as u64;
-    let mut words = vec![1345400887u64, 6, len, 1 + u64::from(split.is_some())];
+    let mut words = vec![1345400887u64, 7, len, 1 + u64::from(split.is_some())];
     let mut start = 0;
     for end in split.into_iter().chain([len]) {
         // A byte-addressable local followed by one aligned pointer slot.
         words.extend([start, end, 32, 2, 0, 16, 8, 1, 16, 16, 16, 3]);
         start = end;
     }
-    // Frame-only v6 images have no literals, static objects or static references.
+    // Frame-only v7 images have no literals, static objects or static references.
     words.extend([0, 0, 0]);
     let meta: Vec<_> = words.into_iter().flat_map(u64::to_le_bytes).collect();
     let path = format!("frames/{name}");
