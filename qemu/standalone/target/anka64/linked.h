@@ -23,7 +23,15 @@ typedef struct {
     uint32_t scope, slot, offset;
 } Tag;
 
+typedef struct {
+    uint64_t id, grant[2], context;
+    bool mapped[2], published;
+} LaunchDomain;
+
 typedef struct AnkaLinked {
+    struct AnkaLinked *sealed;
+    LaunchDomain domain;
+    uint64_t last_id;
     uint8_t code[BANK], stack[BANK], initialized[BANK];
     Layout layout[2];
     Activation active[2];

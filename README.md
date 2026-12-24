@@ -1,5 +1,8 @@
 # Anka64 QEMU bring-up
 
+[K4L.2 guest-controlled launch](docs/K4L.2.md) checks creation, publication,
+trap and retirement across two uses of one protected slot.
+
 [K4B protected WAIT and POST](docs/K4B.md) checks one-shot scalar replies
 across context switches and revocation during a wait.
 

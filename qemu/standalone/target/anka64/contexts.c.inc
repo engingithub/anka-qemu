@@ -1,4 +1,5 @@
 #include "park.c.inc"
+#include "launch.c.inc"
 
 /* Scalar context switch hardware. Only guest code decides which saved
  * bank to resume. The instruction budget belongs to the whole machine. */
@@ -20,7 +21,7 @@ static void context_step(CPUAnkaState *e, uint32_t w)
             fault(e, "live resources");
         }
         if (m->protected_jobs) {
-            if (m->users[1] || m->users[2]) {
+            if (m->domain.id || m->users[1] || m->users[2]) {
                 fault(e, "live protected bank");
             }
             printf("EXITP %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",
@@ -94,7 +95,14 @@ static void context_step(CPUAnkaState *e, uint32_t w)
             if (op == 0x20) {
                 e->r[d] = m->page[index];
             } else {
-                if (m->reply_op && index == 42) {
+                if (m->sealed && (index == 4 || index == 6 || index == 7 ||
+                    index == 15 || (index >= 75 && index <= 80))) {
+                    fault(e, "launch port");
+                }
+                if (m->sealed && index == 64) {
+                    m->page[75] = launch_command(e, v, &next);
+                    v = 0;
+                } else if (m->reply_op && index == 42) {
                     uint64_t j = m->page[45];
                     if (j < 1 || j > 2 || !v || m->ticket[j] != v ||
                         !m->pending_event[j] || m->ready[j]) {

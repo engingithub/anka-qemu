@@ -99,8 +99,10 @@ static void admit(CPUAnkaState *e, uint8_t *file, size_t len)
     if (!e->step_limit) {
         bad();
     }
-    m->inputs[0] = setting("ANKA_R8");
-    m->inputs[1] = setting("ANKA_R9");
+    if (!g_getenv("ANKA_LAUNCH")) {
+        m->inputs[0] = setting("ANKA_R8");
+        m->inputs[1] = setting("ANKA_R9");
+    }
     m->generation = m->bound_generation = 1;
     m->entering = true;
     if (g_getenv("ANKA_INJECT")) {
@@ -177,6 +179,11 @@ static void board_init(MachineState *ms)
         qemu_register_reset(board_reset, cpu);
         return;
     }
+    if (g_getenv("ANKA_LAUNCH") &&
+        (!g_getenv("ANKA_PROTECTED_JOBS") || !g_getenv("ANKA_SUPERVISOR") ||
+         g_getenv("ANKA_REPLY_OP") || g_getenv("ANKA_PARK_FAULT"))) {
+        bad();
+    }
     admit(e, file, len);
     memory_region_init_rom_nomigrate(&mirror, OBJECT(ms), "anka64.code",
                                      BANK, &error_fatal);
@@ -214,10 +221,22 @@ static void board_init(MachineState *ms)
             }
             m->size = 0;
             m->controller = ctl;
-            ctl->users[1] = m;
-            ctl->users[2] = g_memdup2(m, sizeof(*m));
-            ctl->users[2]->inputs[0] = setting("ANKA_SECOND_R8");
-            ctl->users[2]->inputs[1] = setting("ANKA_SECOND_R9");
+            if (g_getenv("ANKA_LAUNCH")) {
+                if (e->initial_pc || ctl->page[2]) {
+                    bad();
+                }
+                ctl->sealed = m;
+                ctl->last_id = ctl->page[76] = 1;
+                ctl->page[77] = 0;
+                ctl->page[78] = 1;
+                ctl->page[79] = e->length;
+                ctl->page[80] = len;
+            } else {
+                ctl->users[1] = m;
+                ctl->users[2] = g_memdup2(m, sizeof(*m));
+                ctl->users[2]->inputs[0] = setting("ANKA_SECOND_R8");
+                ctl->users[2]->inputs[1] = setting("ANKA_SECOND_R9");
+            }
             if (g_getenv("ANKA_REPLY_OP")) {
                 ctl->reply_op = setting("ANKA_REPLY_OP");
                 ctl->page[46] = setting("ANKA_FIRST");
