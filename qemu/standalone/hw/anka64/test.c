@@ -150,6 +150,33 @@ static void board_init(MachineState *ms)
     CPUState *cpu = cpu_create(ms->cpu_type);
     CPUAnkaState *e = cpu_env(cpu);
     e->linked = g_new0(AnkaLinked, 1);
+    if (g_getenv("ANKA_CONTEXTS")) {
+        AnkaLinked *m = e->linked;
+        m->boundary[1] = setting("ANKA_PARENT");
+        m->boundary[2] = setting("ANKA_CHILD");
+        m->boundary[3] = len;
+        if (len > BANK || g_getenv("ANKA_SUPERVISOR")) {
+            bad();
+        }
+        for (int i = 0; i < 3; i++) {
+            if (m->boundary[i] >= m->boundary[i+1] || m->boundary[i+1] % 4) {
+                bad();
+            }
+        }
+        m->contexts = true;
+        m->size = len;
+        m->page[2] = setting("ANKA_QUANTUM");
+        m->inputs[0] = setting("ANKA_R8");
+        memcpy(m->rom, file, len);
+        e->vector = 0x4000;
+        e->step_limit = 50000;
+        memory_region_init_rom_nomigrate(&mirror, OBJECT(ms), "anka64.contexts",
+                                         BANK, &error_fatal);
+        memcpy(memory_region_get_ram_ptr(&mirror), file, len);
+        memory_region_add_subregion(get_system_memory(), 0x4000, &mirror);
+        qemu_register_reset(board_reset, cpu);
+        return;
+    }
     admit(e, file, len);
     memory_region_init_rom_nomigrate(&mirror, OBJECT(ms), "anka64.code",
                                      BANK, &error_fatal);

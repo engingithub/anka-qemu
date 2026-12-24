@@ -68,15 +68,57 @@ static uint64_t event_return(CPUAnkaState *e)
     return e->pc + 4;
 }
 
+static uint64_t scalar_next(CPUAnkaState *e, uint32_t w)
+{
+    uint64_t pc = e->pc, next = pc + 4;
+    unsigned op = w >> 26, d = (w >> 22) & 15, s = (w >> 18) & 15;
+    uint64_t a = e->r[s], b = e->r[(w >> 14) & 15];
+    int64_t imm = sextract32(w, 0, 18);
+    if (op == 0x16 && !s) {
+        e->r[d] = imm;
+    } else if ((op == 2 || (op == 9 && !d)) && !(w & 0x3fff)) {
+        HELPER(anka_cmp)(e, a, b);
+        if (op == 2) {
+            e->r[d] = a - b;
+        }
+    } else if (op == 0x15 && !d) {
+        HELPER(anka_cmp)(e, a, imm);
+    } else if (op == 0x30) {
+        bool take;
+        switch (d) {
+        case 0: take = e->z; break;
+        case 1: take = !e->z; break;
+        case 6: take = !e->c; break;
+        case 7: take = e->c; break;
+        case 8: take = !e->c || e->z; break;
+        case 9: take = e->c && !e->z; break;
+        case 15: take = true; break;
+        default: fault(e, "condition");
+        }
+        if (take) {
+            next = pc + sextract32(w, 0, 22) * 4;
+        }
+    } else {
+        fault(e, "supervisor opcode");
+    }
+    return next;
+}
+
+#include "contexts.c.inc"
+
 void HELPER(anka_supervisor)(CPUAnkaState *e, uint32_t w)
 {
     AnkaLinked *m = e->linked;
     uint64_t pc = e->pc, next = pc + 4;
     unsigned op = w >> 26, d = (w >> 22) & 15, s = (w >> 18) & 15;
-    uint64_t a = e->r[s], b = e->r[(w >> 14) & 15];
+    uint64_t a = e->r[s];
     int64_t imm = sextract32(w, 0, 18);
     bool halt = false;
 
+    if (m->contexts) {
+        context_step(e, w);
+        return;
+    }
     if (!m->size) {
         fault(e, "no supervisor");
     }
@@ -131,32 +173,8 @@ void HELPER(anka_supervisor)(CPUAnkaState *e, uint32_t w)
         } else {
             fault(e, "port write");
         }
-    } else if (op == 0x16 && !s) {
-        e->r[d] = imm;
-    } else if ((op == 2 || (op == 9 && !d)) && !(w & 0x3fff)) {
-        HELPER(anka_cmp)(e, a, b);
-        if (op == 2) {
-            e->r[d] = a - b;
-        }
-    } else if (op == 0x15 && !d) {
-        HELPER(anka_cmp)(e, a, imm);
-    } else if (op == 0x30) {
-        bool take;
-        switch (d) {
-        case 0: take = e->z; break;
-        case 1: take = !e->z; break;
-        case 6: take = !e->c; break;
-        case 7: take = e->c; break;
-        case 8: take = !e->c || e->z; break;
-        case 9: take = e->c && !e->z; break;
-        case 15: take = true; break;
-        default: fault(e, "condition");
-        }
-        if (take) {
-            next = pc + sextract32(w, 0, 22) * 4;
-        }
     } else {
-        fault(e, "supervisor opcode");
+        next = scalar_next(e, w);
     }
     printf("STEP %" PRIu64 " %08x %" PRIu64 " %u %u\n",
            pc, w, next, e->depth, e->returns);

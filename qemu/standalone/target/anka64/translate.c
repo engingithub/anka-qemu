@@ -84,7 +84,7 @@ void HELPER(anka_fetch)(CPUAnkaState *e, uint32_t w)
 {
     AnkaLinked *m = e->linked;
     unsigned op = w >> 26;
-    if (e->supervisor || e->steps >= e->step_limit || e->pc % 4 || e->pc >= e->length ||
+    if (m->contexts || e->supervisor || e->steps >= e->step_limit || e->pc % 4 || e->pc >= e->length ||
         ldl_le_p(m->code + e->pc) != w) {
         fault(e, "fetch");
     }

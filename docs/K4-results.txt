@@ -1,0 +1,35 @@
+PASS independent QEMU link e2d882cc8b948b8757333f1f6679b725930210743966b23d27e29a60225a62c9
+PASS K4 quantum=0 mode=0 fetches=2392 DONE 0 42 0 2 3 0
+PASS K4 quantum=0 mode=1 fetches=2131 DONE 0 42 0 2 3 0
+PASS K4 quantum=0 mode=2 fetches=1574 DENIED 0 0 2
+PASS K4 quantum=0 mode=3 fetches=3377 DONE 0 42 0 2 3 0
+PASS K4 quantum=0 mode=4 fetches=620 DENIED 0 2 1
+PASS K4 quantum=1 mode=0 fetches=10390 DONE 93 42 0 2 3 0
+PASS K4 quantum=1 mode=1 fetches=9209 DONE 83 42 0 2 3 0
+PASS K4 quantum=1 mode=2 fetches=6722 DENIED 60 0 2
+PASS K4 quantum=1 mode=3 fetches=12560 DONE 113 42 0 2 3 0
+PASS K4 quantum=1 mode=4 fetches=2543 DENIED 24 2 1
+PASS K4 quantum=2 mode=0 fetches=6256 DONE 45 42 0 2 3 0
+PASS K4 quantum=2 mode=1 fetches=5535 DONE 40 42 0 2 3 0
+PASS K4 quantum=2 mode=2 fetches=4056 DENIED 29 0 2
+PASS K4 quantum=2 mode=3 fetches=7786 DONE 55 42 0 2 3 0
+PASS K4 quantum=2 mode=4 fetches=1504 DENIED 11 2 1
+PASS K4 quantum=3 mode=0 fetches=4634 DONE 26 42 0 2 3 0
+PASS K4 quantum=3 mode=1 fetches=4097 DONE 23 42 0 2 3 0
+PASS K4 quantum=3 mode=2 fetches=2864 DENIED 15 0 2
+PASS K4 quantum=3 mode=3 fetches=5524 DONE 26 42 0 2 3 0
+PASS K4 quantum=3 mode=4 fetches=1021 DENIED 5 2 1
+PASS K4 quantum=5 mode=0 fetches=3168 DONE 9 42 0 2 3 0
+PASS K4 quantum=5 mode=1 fetches=2815 DONE 8 42 0 2 3 0
+PASS K4 quantum=5 mode=2 fetches=1914 DENIED 4 0 2
+PASS K4 quantum=5 mode=3 fetches=4087 DONE 9 42 0 2 3 0
+PASS K4 quantum=5 mode=4 fetches=781 DENIED 2 2 1
+PASS K4 quantum=7 mode=0 fetches=2726 DONE 4 42 0 2 3 0
+PASS K4 quantum=7 mode=1 fetches=2465 DONE 4 42 0 2 3 0
+PASS K4 quantum=7 mode=2 fetches=1822 DENIED 3 0 2
+PASS K4 quantum=7 mode=3 fetches=3689 DONE 4 42 0 2 3 0
+PASS K4 quantum=7 mode=4 fetches=620 DENIED 0 2 1
+PASS K4 rejected mutation at 0: no event
+PASS K4 rejected mutation at 2408: context fetch
+PASS K4 rejected mutation at 756: live resources
+PASS K4 rejected mutation at 1680: live resources

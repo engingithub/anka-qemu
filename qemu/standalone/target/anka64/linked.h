@@ -35,6 +35,11 @@ typedef struct AnkaLinked {
     uint8_t rom[BANK];
     uint64_t page[512], args[6], used, revoke, reads, size, vector;
     CPUAnkaState frozen;
+    /* K4 scalar banks. No guest access to saved PCs or flags. */
+    CPUAnkaState banks[3];
+    uint64_t boundary[4], ticks, irqs, data;
+    unsigned slot, selected;
+    bool contexts, launched[3], pending_event[3];
     bool reset, event;
     struct AnkaLinked *snapshot;
     CPUAnkaState saved_cpu;
