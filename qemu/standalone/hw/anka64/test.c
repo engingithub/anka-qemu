@@ -122,6 +122,12 @@ static void board_reset(void *opaque)
     }
     cpu_reset(cs);
     e->started = true;
+    if (e->linked->size) {
+        e->linked->reset = true;
+        e->supervisor = 1;
+        e->pc = 0x4000;
+        return;
+    }
     e->pc = e->initial_pc;
     e->r[SP] = 2 * BANK;
     e->r[8] = e->linked->inputs[0];
@@ -149,6 +155,36 @@ static void board_init(MachineState *ms)
                                      BANK, &error_fatal);
     memcpy(memory_region_get_ram_ptr(&mirror), file, e->length);
     memory_region_add_subregion(get_system_memory(), 0, &mirror);
+    if (g_getenv("ANKA_SUPERVISOR")) {
+        static MemoryRegion rom;
+        AnkaLinked *m = e->linked;
+        FILE *f = fopen(g_getenv("ANKA_SUPERVISOR"), "rb");
+        if (!f) {
+            bad();
+        }
+        m->size = fread(m->rom, 1, BANK, f);
+        m->vector = setting("ANKA_VECTOR");
+        if (fgetc(f) != EOF || ferror(f) || m->size % 4 || !m->vector ||
+            m->vector >= m->size || m->vector % 4) {
+            bad();
+        }
+        fclose(f);
+        for (int i = 0; i < 8; i++) {
+            char name[32];
+            snprintf(name, sizeof(name), "ANKA_BOOT%d", i);
+            m->page[i] = setting(name);
+        }
+        m->args[0] = setting("ANKA_R0");
+        m->args[1] = setting("ANKA_R1");
+        m->args[4] = setting("ANKA_R4");
+        m->args[5] = setting("ANKA_R5");
+        m->used = setting("ANKA_USED");
+        m->revoke = setting("ANKA_REVOKE");
+        memory_region_init_rom_nomigrate(&rom, OBJECT(ms), "anka64.supervisor",
+                                         BANK, &error_fatal);
+        memcpy(memory_region_get_ram_ptr(&rom), m->rom, BANK);
+        memory_region_add_subregion(get_system_memory(), 0x4000, &rom);
+    }
     qemu_register_reset(board_reset, cpu);
 }
 

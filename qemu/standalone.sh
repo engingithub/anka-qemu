@@ -23,4 +23,4 @@ if [[ ! -f build.ninja ]]; then
         --enable-tcg --enable-system --enable-pixman --disable-install-blobs
 fi
 ninja -j"${JOBS:-8}" qemu-system-anka64
-python3 "$root/qemu/check-standalone.py"
+python3 -B "$root/qemu/check-standalone.py"

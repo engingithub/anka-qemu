@@ -31,6 +31,11 @@ typedef struct AnkaLinked {
     uint32_t serial, pending, generation, bound_generation;
     uint64_t return_pc, inputs[2], inject_pc;
     bool entering, leaving, stale, drop;
+    /* Optional supervisor bank and one outstanding hardware event. */
+    uint8_t rom[BANK];
+    uint64_t page[512], args[6], used, revoke, reads, size, vector;
+    CPUAnkaState frozen;
+    bool reset, event;
     struct AnkaLinked *snapshot;
     CPUAnkaState saved_cpu;
 } AnkaLinked;

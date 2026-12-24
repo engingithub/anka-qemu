@@ -78,11 +78,13 @@ static Tag pointer(CPUAnkaState *e, unsigned r)
     fault(e, "retired");
 }
 
+#include "service.c.inc"
+
 void HELPER(anka_fetch)(CPUAnkaState *e, uint32_t w)
 {
     AnkaLinked *m = e->linked;
     unsigned op = w >> 26;
-    if (e->steps >= e->step_limit || e->pc % 4 || e->pc >= e->length ||
+    if (e->supervisor || e->steps >= e->step_limit || e->pc % 4 || e->pc >= e->length ||
         ldl_le_p(m->code + e->pc) != w) {
         fault(e, "fetch");
     }
@@ -135,7 +137,8 @@ void HELPER(anka_commit)(CPUAnkaState *e, uint64_t next)
     e->steps++;
     e->pc = next;
     if (m->leaving && !e->depth) {
-        if (e->returns || e->r[SP] != 2 * BANK || e->r[FP] || e->r[LR] ||
+        if ((m->size && e->r[10] != m->inputs[0]) ||
+            e->returns || e->r[SP] != 2 * BANK || e->r[FP] || e->r[LR] ||
             !buffer_is_zero(m->stack, BANK)) {
             fault(e, "retirement");
         }
@@ -356,9 +359,13 @@ static void translate(DisasContextBase *db, CPUState *cs)
 {
     DisasContext *ctx = container_of(db, DisasContext, base);
     ctx->word = translator_ldl(cpu_env(cs), db, db->pc_next);
-    gen_helper_anka_fetch(tcg_env, tcg_constant_i32(ctx->word));
-    if (!decode(ctx, ctx->word)) {
-        gen_helper_anka_invalid(tcg_env);
+    if (db->pc_next >= 0x4000 || ctx->word == 0xe4000000) {
+        gen_helper_anka_supervisor(tcg_env, tcg_constant_i32(ctx->word));
+    } else {
+        gen_helper_anka_fetch(tcg_env, tcg_constant_i32(ctx->word));
+        if (!decode(ctx, ctx->word)) {
+            gen_helper_anka_invalid(tcg_env);
+        }
     }
     tcg_gen_exit_tb(NULL, 0);
     db->pc_next += 4;

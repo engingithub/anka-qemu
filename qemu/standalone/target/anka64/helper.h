@@ -1,3 +1,4 @@
+DEF_HELPER_2(anka_supervisor, void, env, i32)
 DEF_HELPER_2(anka_fetch, void, env, i32)
 DEF_HELPER_2(anka_protected, void, env, i32)
 DEF_HELPER_2(anka_commit, void, env, i64)

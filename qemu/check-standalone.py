@@ -197,3 +197,6 @@ if __name__ == "__main__":
     scheduler()
     for filename in DIGESTS:
         pinned(filename)
+
+    import check_k3
+    check_k3.replay(EXE)

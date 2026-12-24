@@ -83,6 +83,11 @@ static bool fill(CPUState *cs, vaddr va, int size, MMUAccessType access,
                  int idx, bool probe, uintptr_t ra)
 {
     CPUAnkaState *e = cpu_env(cs);
+    if (e->linked && e->supervisor && access == MMU_INST_FETCH &&
+        (va & TARGET_PAGE_MASK) == 0x4000) {
+        tlb_set_page(cs, 0x4000, 0x4000, PAGE_EXEC, idx, TARGET_PAGE_SIZE);
+        return true;
+    }
     if (e->kernel && access == MMU_INST_FETCH &&
         (va & TARGET_PAGE_MASK) == e->vector) {
         tlb_set_page(cs, e->vector, ROUND_UP(e->length, TARGET_PAGE_SIZE), PAGE_EXEC, idx, TARGET_PAGE_SIZE);
