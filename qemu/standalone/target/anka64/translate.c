@@ -105,6 +105,15 @@ void HELPER(anka_fetch)(CPUAnkaState *e, uint32_t w)
     if (op == 0x15 && tagged(e, (w >> 18) & 15)) {
         fault(e, "operand");
     }
+    if (m->controller) {
+        unsigned mask = 0;
+        for (unsigned i = 0; i < 6; ++i) {
+            mask |= !!m->tags[i].scope << i;
+        }
+        printf("USER %u:%" PRIu64 ":%u:%u:%" PRIu64 " %08x\n",
+               m->controller->slot, e->pc, mask, e->depth,
+               e->returns ? m->return_pc : 0, w);
+    }
     e->issued_word = w;
     /* Diagnostic injection only removes authority. Snapshot after the
      * injection so a failed access must preserve all guest-visible state. */
@@ -131,6 +140,18 @@ void HELPER(anka_commit)(CPUAnkaState *e, uint64_t next)
     AnkaLinked *m = e->linked;
     if ((e->issued_word >> 26) == 0x16) {
         clear_pair(e, (e->issued_word >> 22) & 15);
+    }
+    if (m->controller) {
+        if (m->leaving && !e->depth) {
+            fault(e, "missing exit");
+        }
+        e->steps++;
+        e->pc = next;
+        if (m->controller->page[6] &&
+            ++m->controller->ticks >= m->controller->page[6]) {
+            park_user(e, true);
+        }
+        return;
     }
     printf("STEP %" PRIu64 " %08x %" PRIu64 " %u %u\n",
            e->pc, e->issued_word, next, e->depth, e->returns);
@@ -167,7 +188,7 @@ uint64_t HELPER(anka_branch)(CPUAnkaState *e, uint32_t cond, uint64_t dest)
 {
     AnkaLinked *m = e->linked;
     Layout *l = &m->layout[m->active[e->depth - 1].layout];
-    uint64_t next = (cond == 0 ? e->z : !e->z) ? dest : e->pc + 4;
+    uint64_t next = (cond == 15 || (cond == 0 ? e->z : !e->z)) ? dest : e->pc + 4;
     if (next < l->start || next >= l->end) {
         fault(e, "branch");
     }
@@ -329,7 +350,7 @@ static bool trans_CMPI(DisasContext *ctx, arg_CMPI *a)
 
 static bool trans_B(DisasContext *ctx, arg_B *a)
 {
-    if (a->cond > 1) {
+    if (a->cond > 1 && a->cond != 15) {
         return false;
     }
     TCGv_i64 next = tcg_temp_new_i64();

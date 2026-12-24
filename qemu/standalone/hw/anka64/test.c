@@ -190,26 +190,52 @@ static void board_init(MachineState *ms)
             bad();
         }
         m->size = fread(m->rom, 1, BANK, f);
-        m->vector = setting("ANKA_VECTOR");
-        if (fgetc(f) != EOF || ferror(f) || m->size % 4 || !m->vector ||
+        m->vector = g_getenv("ANKA_PROTECTED_JOBS") ? 0 : setting("ANKA_VECTOR");
+        if (fgetc(f) != EOF || ferror(f) || m->size % 4 || (!m->vector && !g_getenv("ANKA_PROTECTED_JOBS")) ||
             m->vector >= m->size || m->vector % 4) {
             bad();
         }
         fclose(f);
-        for (int i = 0; i < 8; i++) {
-            char name[32];
-            snprintf(name, sizeof(name), "ANKA_BOOT%d", i);
-            m->page[i] = setting(name);
+        if (g_getenv("ANKA_PROTECTED_JOBS")) {
+            AnkaLinked *ctl = g_new0(AnkaLinked, 1);
+            if (g_getenv("ANKA_INJECT")) {
+                bad();
+            }
+            ctl->size = ctl->boundary[1] = m->size;
+            memcpy(ctl->rom, m->rom, m->size);
+            ctl->contexts = ctl->protected_jobs = true;
+            ctl->page[2] = setting("ANKA_QUANTUM");
+            if (g_getenv("ANKA_PARK_FAULT")) {
+                uint64_t mode = setting("ANKA_PARK_FAULT");
+                if (!mode || mode > 6) {
+                    bad();
+                }
+                ctl->park_fault = mode;
+            }
+            m->size = 0;
+            m->controller = ctl;
+            ctl->users[1] = m;
+            ctl->users[2] = g_memdup2(m, sizeof(*m));
+            ctl->users[2]->inputs[0] = setting("ANKA_SECOND_R8");
+            ctl->users[2]->inputs[1] = setting("ANKA_SECOND_R9");
+            e->linked = ctl;
+            e->step_limit = 50000;
+        } else {
+            for (int i = 0; i < 8; i++) {
+                char name[32];
+                snprintf(name, sizeof(name), "ANKA_BOOT%d", i);
+                m->page[i] = setting(name);
+            }
+            m->args[0] = setting("ANKA_R0");
+            m->args[1] = setting("ANKA_R1");
+            m->args[4] = setting("ANKA_R4");
+            m->args[5] = setting("ANKA_R5");
+            m->used = setting("ANKA_USED");
+            m->revoke = setting("ANKA_REVOKE");
         }
-        m->args[0] = setting("ANKA_R0");
-        m->args[1] = setting("ANKA_R1");
-        m->args[4] = setting("ANKA_R4");
-        m->args[5] = setting("ANKA_R5");
-        m->used = setting("ANKA_USED");
-        m->revoke = setting("ANKA_REVOKE");
         memory_region_init_rom_nomigrate(&rom, OBJECT(ms), "anka64.supervisor",
                                          BANK, &error_fatal);
-        memcpy(memory_region_get_ram_ptr(&rom), m->rom, BANK);
+        memcpy(memory_region_get_ram_ptr(&rom), e->linked->rom, BANK);
         memory_region_add_subregion(get_system_memory(), 0x4000, &rom);
     }
     qemu_register_reset(board_reset, cpu);

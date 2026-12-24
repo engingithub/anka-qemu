@@ -1,8 +1,11 @@
 # Anka64 QEMU bring-up
 
+[K4P protected preemption](docs/K4P-switches.md) checks pointer authority,
+activation frames and return targets across timer-driven switches.
+
 [K4 process and memory execution](docs/K4-contexts.md) runs a guest
 scheduler with timer preemption, WAIT, scalar IPC and memory revocation
-on the standalone target. Run `bash qemu/standalone.sh` to replay K2–K4.
+on the standalone target. Run `bash qemu/standalone.sh` to replay K2 through K4P.
 
 [K3 supervisor execution](docs/K3-service.md) runs the compiled boot guards,
 TRAP dispatch and bounded protected write through ERET on standalone QEMU.

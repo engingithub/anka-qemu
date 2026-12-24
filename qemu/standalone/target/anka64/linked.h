@@ -39,6 +39,11 @@ typedef struct AnkaLinked {
     CPUAnkaState banks[3];
     uint64_t boundary[4], ticks, irqs, data;
     unsigned slot, selected;
+    /* Each protected user has a private frame machine. Only the
+     * controller can select it. Guests cannot address these pointers. */
+    struct AnkaLinked *controller, *users[3];
+    bool protected_jobs, timer_frame[3];
+    unsigned park_fault;
     bool contexts, launched[3], pending_event[3];
     bool reset, event;
     struct AnkaLinked *snapshot;

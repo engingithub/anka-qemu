@@ -115,6 +115,19 @@ void HELPER(anka_supervisor)(CPUAnkaState *e, uint32_t w)
     int64_t imm = sextract32(w, 0, 18);
     bool halt = false;
 
+    if (m->controller) {
+        HELPER(anka_fetch)(e, w);
+        if (w != 0xe4000000 || !e->depth || tagged(e, 0) ||
+            next >= m->layout[m->active[e->depth - 1].layout].end) {
+            fault(e, "protected trap");
+        }
+        printf("TRAP %u %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",
+               m->controller->slot, e->r[1], e->r[6], e->r[10]);
+        e->steps++;
+        e->pc = next;
+        park_user(e, false);
+        return;
+    }
     if (m->contexts) {
         context_step(e, w);
         return;

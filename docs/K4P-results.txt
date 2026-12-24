@@ -1,0 +1,24 @@
+PASS independent QEMU link d40865eaca2c6138caab2c72619e27d50af898e526e35e6c6909550efcd3b72a
+PASS K4P period=0 interrupts=0 fetches=214
+PASS K4P period=1 interrupts=29 fetches=2832
+PASS K4P period=2 interrupts=14 fetches=1474
+PASS K4P period=3 interrupts=9 fetches=1032
+PASS K4P period=4 interrupts=6 fetches=754
+PASS K4P period=5 interrupts=5 fetches=672
+PASS K4P period=6 interrupts=4 fetches=574
+PASS K4P period=7 interrupts=4 fetches=574
+PASS K4P period=8 interrupts=2 fetches=394
+PASS K4P period=9 interrupts=2 fetches=394
+PASS K4P period=10 interrupts=2 fetches=394
+PASS K4P period=11 interrupts=2 fetches=394
+PASS K4P period=12 interrupts=2 fetches=394
+PASS K4P period=13 interrupts=2 fetches=394
+PASS K4P period=14 interrupts=2 fetches=394
+PASS K4P period=15 interrupts=1 fetches=312
+PASS K4P period=16 interrupts=0 fetches=214
+PASS K4P rejected tag corruption before resume
+PASS K4P rejected generation corruption before resume
+PASS K4P rejected return PC corruption before resume
+PASS K4P rejected frame base corruption before resume
+PASS K4P rejected SP corruption before resume
+PASS K4P rejected foreign bank corruption before resume

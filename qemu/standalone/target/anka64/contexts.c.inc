@@ -1,3 +1,5 @@
+#include "park.c.inc"
+
 /* Scalar context switch hardware. Only guest code decides which saved
  * bank to resume. The instruction budget belongs to the whole machine. */
 static void context_step(CPUAnkaState *e, uint32_t w)
@@ -17,6 +19,15 @@ static void context_step(CPUAnkaState *e, uint32_t w)
         if (m->pending_event[1] || m->pending_event[2] || m->page[4]) {
             fault(e, "live resources");
         }
+        if (m->protected_jobs) {
+            if (m->users[1] || m->users[2]) {
+                fault(e, "live protected bank");
+            }
+            printf("EXITP %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",
+                   m->irqs, m->page[3], m->page[32]);
+            fflush(stdout);
+            anka_stop(env_cpu(e), 0);
+        }
         printf("DONE %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64
                " %" PRIu64 " %" PRIu64 "\n", m->irqs, m->page[3], m->page[4],
                m->page[16], m->page[24], m->page[33]);
@@ -27,10 +38,17 @@ static void context_step(CPUAnkaState *e, uint32_t w)
         if (!j || !m->pending_event[j]) {
             fault(e, "no event");
         }
+        if (m->protected_jobs) {
+            check_parked(e, j, true);
+        }
         uint64_t steps = e->steps;
         memcpy(e, &m->banks[j], sizeof(*e));
         e->steps = steps;
-        memcpy(e->r, m->page + 4 + 4*j, 3 * sizeof(uint64_t));
+        if (!m->protected_jobs) {
+            memcpy(e->r, m->page + 4 + 4*j, 3 * sizeof(uint64_t));
+        } else {
+            memset(&m->banks[j], 0, sizeof(m->banks[j]));
+        }
         m->slot = j;
         m->pending_event[j] = false;
         m->selected = m->ticks = 0;
@@ -70,6 +88,11 @@ static void context_step(CPUAnkaState *e, uint32_t w)
                     if (v < 1 || v > 2 || !m->pending_event[v] || m->page[4] == v) {
                         fault(e, "retire");
                     }
+                    if (m->protected_jobs) {
+                        check_parked(e, v, false);
+                        memset(m->users[v], 0, sizeof(AnkaLinked));
+                        g_clear_pointer(&m->users[v], g_free);
+                    }
                     m->pending_event[v] = false;
                     memset(&m->banks[v], 0, sizeof(m->banks[v]));
                     memset(m->page + 4 + 4*v, 0, 3 * sizeof(uint64_t));
@@ -84,7 +107,15 @@ static void context_step(CPUAnkaState *e, uint32_t w)
                         e->supervisor = e->z = e->n = e->c = e->v = 0;
                         memset(e->r, 0, sizeof(e->r));
                         e->r[8] = m->inputs[0];
-                        next = 0x4000 + m->boundary[v];
+                        if (m->protected_jobs) {
+                            e->linked = m->users[v];
+                            e->r[8] = e->linked->inputs[0];
+                            e->r[9] = e->linked->inputs[1];
+                            e->r[SP] = 2 * BANK;
+                            next = e->initial_pc;
+                        } else {
+                            next = 0x4000 + m->boundary[v];
+                        }
                     } else if (m->pending_event[v]) {
                         m->selected = v;
                     } else {
