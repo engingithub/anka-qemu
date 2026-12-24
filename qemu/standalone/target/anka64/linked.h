@@ -28,7 +28,10 @@ typedef struct {
     bool mapped[2], published;
 } LaunchDomain;
 
+#include "resources.h"
+
 typedef struct AnkaLinked {
+    Resources *resources;
     struct AnkaLinked *sealed;
     LaunchDomain domain;
     uint64_t last_id;

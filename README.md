@@ -1,5 +1,8 @@
 # Anka64 QEMU bring-up
 
+[K4L.3b scalar machine resources](docs/K4L.3b.md) verifies configurable
+capacity, guest mappings, timer preemption and safe context reuse.
+
 [K4L.2 guest-controlled launch](docs/K4L.2.md) checks creation, publication,
 trap and retirement across two uses of one protected slot.
 

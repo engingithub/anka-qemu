@@ -11,7 +11,7 @@ typedef struct CPUArchState {
     uint64_t steps;
     uint64_t machine, context, text, revoke_after;
     uint64_t step_limit, console_limit;
-    uint32_t length;
+    uint32_t length, resource_window;
     uint64_t data, data_revoke_after;
     bool trace, dump_data, frames, started;
     uint32_t mask, depth, returns, dest;

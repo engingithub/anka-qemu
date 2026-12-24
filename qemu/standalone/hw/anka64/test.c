@@ -152,6 +152,39 @@ static void board_init(MachineState *ms)
     CPUState *cpu = cpu_create(ms->cpu_type);
     CPUAnkaState *e = cpu_env(cpu);
     e->linked = g_new0(AnkaLinked, 1);
+    if (g_getenv("ANKA_RESOURCES")) {
+        AnkaLinked *m = e->linked;
+        const char *limits[] = {"ANKA_OBJECTS", "ANKA_DOMAINS", "ANKA_MAPS", "ANKA_BANKS"};
+        if (!len || len > BANK || len % 4 || g_getenv("ANKA_CONTEXTS") ||
+            g_getenv("ANKA_SUPERVISOR") || g_getenv("ANKA_LAUNCH") ||
+            g_getenv("ANKA_PROTECTED_JOBS")) {
+            bad();
+        }
+        for (unsigned i = 0; i < ARRAY_SIZE(limits); ++i) {
+            uint64_t n = setting(limits[i]);
+            if (!n || n > 4096) {
+                bad();
+            }
+            m->page[17 + i] = n;
+        }
+        Resources *r = m->resources = g_new0(Resources, 1);
+        r->serial = 1;
+        r->objects = g_new0(ResourceObject, m->page[17]);
+        r->domains = g_new0(uint64_t, m->page[18]);
+        r->maps = g_new0(ResourceMap, m->page[19]);
+        r->banks = g_new0(ResourceBank, m->page[20]);
+        m->size = len;
+        memcpy(m->rom, file, len);
+        e->step_limit = 50000;
+        e->resource_window = RESOURCE_VA_LIMIT + BANK;
+        /* TB lookup needs a backing page. The helper resolves every fetch
+         * through the resource table, including a fall-through fault. */
+        memory_region_init_rom_nomigrate(&mirror, OBJECT(ms), "anka64.resources",
+                                          RESOURCE_VA_LIMIT + BANK, &error_fatal);
+        memory_region_add_subregion(get_system_memory(), 0, &mirror);
+        qemu_register_reset(board_reset, cpu);
+        return;
+    }
     if (g_getenv("ANKA_CONTEXTS")) {
         AnkaLinked *m = e->linked;
         m->boundary[1] = setting("ANKA_PARENT");

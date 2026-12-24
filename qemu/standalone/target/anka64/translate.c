@@ -379,6 +379,14 @@ PROTECTED(RET)
 static void translate(DisasContextBase *db, CPUState *cs)
 {
     DisasContext *ctx = container_of(db, DisasContext, base);
+    if (cpu_env(cs)->linked->resources) {
+        /* Fetch through the active mapping in the helper, even on a TB hit. */
+        gen_helper_anka_supervisor(tcg_env, tcg_constant_i32(0));
+        tcg_gen_exit_tb(NULL, 0);
+        db->pc_next += 4;
+        db->is_jmp = DISAS_NORETURN;
+        return;
+    }
     ctx->word = translator_ldl(cpu_env(cs), db, db->pc_next);
     if (db->pc_next >= 0x4000 || ctx->word == 0xe4000000) {
         gen_helper_anka_supervisor(tcg_env, tcg_constant_i32(ctx->word));

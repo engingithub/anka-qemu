@@ -83,6 +83,13 @@ static bool fill(CPUState *cs, vaddr va, int size, MMUAccessType access,
                  int idx, bool probe, uintptr_t ra)
 {
     CPUAnkaState *e = cpu_env(cs);
+    /* The scalar resource helper checks execute authority on every TB
+     * invocation. This range is only the backing for TCG lookup. */
+    if (e->linked && access == MMU_INST_FETCH && va < e->resource_window) {
+        vaddr page = va & TARGET_PAGE_MASK;
+        tlb_set_page(cs, page, page, PAGE_EXEC, idx, TARGET_PAGE_SIZE);
+        return true;
+    }
     if (e->linked && (e->supervisor || e->vector == 0x4000) &&
         access == MMU_INST_FETCH &&
         (va & TARGET_PAGE_MASK) == 0x4000) {

@@ -105,6 +105,7 @@ static uint64_t scalar_next(CPUAnkaState *e, uint32_t w)
 }
 
 #include "contexts.c.inc"
+#include "resources.c.inc"
 
 void HELPER(anka_supervisor)(CPUAnkaState *e, uint32_t w)
 {
@@ -131,6 +132,10 @@ void HELPER(anka_supervisor)(CPUAnkaState *e, uint32_t w)
         e->steps++;
         e->pc = next;
         park_user(e, false);
+        return;
+    }
+    if (m->resources) {
+        resource_step(e);
         return;
     }
     if (m->contexts) {

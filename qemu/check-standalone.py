@@ -208,3 +208,5 @@ if __name__ == "__main__":
     check_k4b.replay(EXE)
     import check_k4l
     check_k4l.replay(EXE)
+    import check_k4l3b
+    check_k4l3b.replay(EXE)
