@@ -39,7 +39,10 @@ static void context_step(CPUAnkaState *e, uint32_t w)
             fault(e, "no event");
         }
         if (m->protected_jobs) {
-            check_parked(e, j, true);
+            if (m->ticket[j] && !m->ready[j]) {
+                fault(e, "missing reply");
+            }
+            check_parked(e, j, !m->ticket[j]);
         }
         uint64_t steps = e->steps;
         memcpy(e, &m->banks[j], sizeof(*e));
@@ -47,6 +50,20 @@ static void context_step(CPUAnkaState *e, uint32_t w)
         if (!m->protected_jobs) {
             memcpy(e->r, m->page + 4 + 4*j, 3 * sizeof(uint64_t));
         } else {
+            if (m->ticket[j]) {
+                for (int r = 0; r < 6; r++) {
+                    clear_pair(e, r);
+                    e->r[r] = r < 2 ? m->result[j][r] : 0;
+                }
+                printf("RESULT %u", j);
+                for (int r = 0; r < 6; r++) {
+                    printf(" %" PRIu64, e->r[r]);
+                }
+                printf("\n");
+                m->ticket[j] = 0;
+                m->ready[j] = false;
+                memset(m->result[j], 0, sizeof(m->result[j]));
+            }
             memset(&m->banks[j], 0, sizeof(m->banks[j]));
         }
         m->slot = j;
@@ -77,7 +94,17 @@ static void context_step(CPUAnkaState *e, uint32_t w)
             if (op == 0x20) {
                 e->r[d] = m->page[index];
             } else {
-                if (index < 3) {
+                if (m->reply_op && index == 42) {
+                    uint64_t j = m->page[45];
+                    if (j < 1 || j > 2 || !v || m->ticket[j] != v ||
+                        !m->pending_event[j] || m->ready[j]) {
+                        fault(e, "reply identity");
+                    }
+                    validate_parked(e, j, false);
+                    memcpy(m->result[j], m->page + 43, sizeof(m->result[j]));
+                    m->ready[j] = true;
+                } else if (index < 3 || (m->reply_op && ((index >= 34 && index <= 41) ||
+                           index == 46 || index == 47))) {
                     fault(e, "read only");
                 } else if (index == 4) {
                     if (v > 2 || (!!v == !!m->page[4])) {
@@ -89,6 +116,9 @@ static void context_step(CPUAnkaState *e, uint32_t w)
                         fault(e, "retire");
                     }
                     if (m->protected_jobs) {
+                        if (m->ticket[v]) {
+                            fault(e, "outstanding reply");
+                        }
                         check_parked(e, v, false);
                         memset(m->users[v], 0, sizeof(AnkaLinked));
                         g_clear_pointer(&m->users[v], g_free);
@@ -109,6 +139,9 @@ static void context_step(CPUAnkaState *e, uint32_t w)
                         e->r[8] = m->inputs[0];
                         if (m->protected_jobs) {
                             e->linked = m->users[v];
+                            if (m->reply_op) {
+                                memcpy(e->r, e->linked->args, sizeof(e->linked->args));
+                            }
                             e->r[8] = e->linked->inputs[0];
                             e->r[9] = e->linked->inputs[1];
                             e->r[SP] = 2 * BANK;

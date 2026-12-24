@@ -43,6 +43,8 @@ typedef struct AnkaLinked {
      * controller can select it. Guests cannot address these pointers. */
     struct AnkaLinked *controller, *users[3];
     bool protected_jobs, timer_frame[3];
+    uint64_t reply_op, event_serial, ticket[3], result[3][2];
+    bool ready[3];
     unsigned park_fault;
     bool contexts, launched[3], pending_event[3];
     bool reset, event;

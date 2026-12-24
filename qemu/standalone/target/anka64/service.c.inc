@@ -121,8 +121,13 @@ void HELPER(anka_supervisor)(CPUAnkaState *e, uint32_t w)
             next >= m->layout[m->active[e->depth - 1].layout].end) {
             fault(e, "protected trap");
         }
-        printf("TRAP %u %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",
-               m->controller->slot, e->r[1], e->r[6], e->r[10]);
+        if (m->controller->reply_op) {
+            printf("CALL %u %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",
+                   m->controller->slot, e->r[0], e->r[1], e->r[12]);
+        } else {
+            printf("TRAP %u %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",
+                   m->controller->slot, e->r[1], e->r[6], e->r[10]);
+        }
         e->steps++;
         e->pc = next;
         park_user(e, false);

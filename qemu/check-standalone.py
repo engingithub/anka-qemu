@@ -204,3 +204,5 @@ if __name__ == "__main__":
     check_k4.replay(EXE)
     import check_k4p
     check_k4p.replay(EXE)
+    import check_k4b
+    check_k4b.replay(EXE)

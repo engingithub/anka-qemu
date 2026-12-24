@@ -218,6 +218,18 @@ static void board_init(MachineState *ms)
             ctl->users[2] = g_memdup2(m, sizeof(*m));
             ctl->users[2]->inputs[0] = setting("ANKA_SECOND_R8");
             ctl->users[2]->inputs[1] = setting("ANKA_SECOND_R9");
+            if (g_getenv("ANKA_REPLY_OP")) {
+                ctl->reply_op = setting("ANKA_REPLY_OP");
+                ctl->page[46] = setting("ANKA_FIRST");
+                ctl->page[47] = setting("ANKA_REVOKE_WAIT");
+                for (int j = 1; j <= 2; j++) {
+                    for (int r = 0; r < 6; r++) {
+                        char name[32];
+                        snprintf(name, sizeof(name), "ANKA_ARG%d_%d", j, r);
+                        ctl->users[j]->args[r] = setting(name);
+                    }
+                }
+            }
             e->linked = ctl;
             e->step_limit = 50000;
         } else {
