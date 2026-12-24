@@ -23,6 +23,7 @@ typedef struct CPUArchState {
     uint64_t initial_pc;
     uint8_t *mirror;
     bool console;
+    struct AnkaLinked *linked;
 } CPUAnkaState;
 struct ArchCPU {
     CPUState parent_obj;

@@ -1,0 +1,38 @@
+#ifndef ANKA_LINKED_H
+#define ANKA_LINKED_H
+
+/* Two-function hardware profile. Guest code cannot address the descriptors,
+ * return stack or pointer provenance via the CPU's scalar registers. */
+#define BANK 4096
+#define LOCALS (BANK / 16)
+#define SP 15
+#define LR 14
+#define FP 13
+
+typedef struct {
+    uint32_t start, end, size;
+    bool scalar[LOCALS];
+} Layout;
+
+typedef struct {
+    uint32_t layout, base, scope;
+    uint64_t fp, lr;
+} Activation;
+
+typedef struct {
+    uint32_t scope, slot, offset;
+} Tag;
+
+typedef struct AnkaLinked {
+    uint8_t code[BANK], stack[BANK], initialized[BANK];
+    Layout layout[2];
+    Activation active[2];
+    Tag tags[6];
+    uint32_t serial, pending, generation, bound_generation;
+    uint64_t return_pc, inputs[2], inject_pc;
+    bool entering, leaving, stale, drop;
+    struct AnkaLinked *snapshot;
+    CPUAnkaState saved_cpu;
+} AnkaLinked;
+
+#endif

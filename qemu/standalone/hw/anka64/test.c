@@ -1,0 +1,165 @@
+#include "qemu/osdep.h"
+#include "qapi/error.h"
+#include "qemu/error-report.h"
+#include "qemu/cutils.h"
+#include "cpu.h"
+#include "linked.h"
+#include "hw/boards.h"
+#include "system/address-spaces.h"
+#include "system/reset.h"
+
+static G_NORETURN void bad(void)
+{
+    error_report("Invalid standalone image or launch descriptor");
+    exit(1);
+}
+
+static uint64_t setting(const char *name)
+{
+    const char *s = g_getenv(name);
+    uint64_t v;
+    if (!s || *s == '-' || qemu_strtou64(s, NULL, 0, &v)) {
+        bad();
+    }
+    return v;
+}
+
+static uint64_t field(const uint8_t **p, const uint8_t *end)
+{
+    if (end - *p < 8) {
+        bad();
+    }
+    uint64_t v = ldq_le_p(*p);
+    *p += 8;
+    return v;
+}
+
+/* Accept the v7 subset with two contiguous code ranges, 16-byte locals
+ * and empty auxiliary tables. Do not expose metadata as executable bytes. */
+static void admit(CPUAnkaState *e, uint8_t *file, size_t len)
+{
+    AnkaLinked *m = e->linked;
+    uint64_t n = setting("ANKA_CODE_SIZE");
+    uint64_t cursor = 0;
+    const uint8_t *end = file + len;
+
+    if (!n || n > BANK || n % 4 || ROUND_UP(n, 8) > len ||
+        memcmp(file + n, "\0\0\0\0", ROUND_UP(n, 8) - n)) {
+        bad();
+    }
+    const uint8_t *p = file + ROUND_UP(n, 8);
+    if (field(&p, end) != 1345400887 || field(&p, end) != 7 ||
+        field(&p, end) != n || field(&p, end) != 2) {
+        bad();
+    }
+    e->initial_pc = setting("ANKA_ENTRY");
+    m->pending = 2;
+    for (int i = 0; i < 2; ++i) {
+        Layout *l = &m->layout[i];
+        uint64_t start = field(&p, end);
+        uint64_t stop = field(&p, end);
+        uint64_t size = field(&p, end);
+        uint64_t count = field(&p, end);
+        if (start != cursor || stop > n || stop <= start || stop % 4 ||
+            count == 0 || count > LOCALS || size != 16 * count ||
+            ldl_le_p(file + start) != (0xb0000000u | i)) {
+            bad();
+        }
+        l->start = start;
+        l->end = cursor = stop;
+        l->size = size;
+        if (start == e->initial_pc) {
+            m->pending = i;
+        }
+        for (unsigned j = 0; j < count; ++j) {
+            if (field(&p, end) != j * 16 || field(&p, end) != 16 ||
+                field(&p, end) != 16) {
+                bad();
+            }
+            uint64_t flags = field(&p, end);
+            if (flags != 1 && flags != 3) {
+                bad();
+            }
+            l->scalar[j] = flags == 1;
+        }
+    }
+    const uint64_t trailer[] = {0, 0, 0, 144, 1, 32, 0};
+    for (unsigned i = 0; i < ARRAY_SIZE(trailer); ++i) {
+        if (field(&p, end) != trailer[i]) {
+            bad();
+        }
+    }
+    if (cursor != n || p != end || m->pending == 2 ||
+        m->layout[0].size + m->layout[1].size > BANK) {
+        bad();
+    }
+    memcpy(m->code, file, n);
+    e->length = n;
+    e->step_limit = g_getenv("ANKA_STEP_LIMIT") ? setting("ANKA_STEP_LIMIT") : 4096;
+    if (!e->step_limit) {
+        bad();
+    }
+    m->inputs[0] = setting("ANKA_R8");
+    m->inputs[1] = setting("ANKA_R9");
+    m->generation = m->bound_generation = 1;
+    m->entering = true;
+    if (g_getenv("ANKA_INJECT")) {
+        m->inject_pc = setting("ANKA_INJECT_PC");
+        m->drop = !strcmp(g_getenv("ANKA_INJECT"), "drop");
+        m->stale = !strcmp(g_getenv("ANKA_INJECT"), "stale");
+        if (!m->drop && !m->stale) {
+            bad();
+        }
+    }
+}
+
+static void board_reset(void *opaque)
+{
+    CPUState *cs = CPU(opaque);
+    CPUAnkaState *e = cpu_env(cs);
+    if (e->started) {
+        bad();
+    }
+    cpu_reset(cs);
+    e->started = true;
+    e->pc = e->initial_pc;
+    e->r[SP] = 2 * BANK;
+    e->r[8] = e->linked->inputs[0];
+    e->r[9] = e->linked->inputs[1];
+}
+
+static void board_init(MachineState *ms)
+{
+    static MemoryRegion mirror;
+    uint8_t file[BANK * 2 + 1];
+    FILE *fp = ms->kernel_filename ? fopen(ms->kernel_filename, "rb") : NULL;
+    if (!fp || g_getenv("ANKA_KERNEL") || g_getenv("ANKA_FRAMES")) {
+        bad();
+    }
+    size_t len = fread(file, 1, sizeof(file), fp);
+    if (ferror(fp) || len == sizeof(file)) {
+        bad();
+    }
+    fclose(fp);
+    CPUState *cpu = cpu_create(ms->cpu_type);
+    CPUAnkaState *e = cpu_env(cpu);
+    e->linked = g_new0(AnkaLinked, 1);
+    admit(e, file, len);
+    memory_region_init_rom_nomigrate(&mirror, OBJECT(ms), "anka64.code",
+                                     BANK, &error_fatal);
+    memcpy(memory_region_get_ram_ptr(&mirror), file, e->length);
+    memory_region_add_subregion(get_system_memory(), 0, &mirror);
+    qemu_register_reset(board_reset, cpu);
+}
+
+static void board_class(MachineClass *mc)
+{
+    mc->desc = "Standalone Anka64 protected linked-function board";
+    mc->init = board_init;
+    mc->default_cpu_type = "anka64-anka64-cpu";
+    mc->default_ram_size = 1024 * 1024;
+    mc->max_cpus = 1;
+    mc->no_serial = mc->no_parallel = mc->no_floppy = mc->no_cdrom = true;
+    mc->is_default = true;
+}
+DEFINE_MACHINE("anka64-linked", board_class)

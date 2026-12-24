@@ -1,0 +1,11 @@
+CMPI 010101 rd:4 rs1:4 imm:s18
+MOVI 010110 rd:4 rs1:4 imm:s18
+PADD 100111 rd:4 rs1:4 rs2:4 func:14
+PREAD 101010 rd:4 rs1:4 rs2:4 func:14
+PWRITE 101011 rd:4 rs1:4 rs2:4 func:14
+PFRAME 101100 imm:26
+PLOCAL 101101 rd:4 rs1:4 imm:s18
+PUNFRAME 101110 imm:26
+B 110000 cond:4 off:s22
+CALL 110010 cond:4 off:s22
+RET 111000 imm:26

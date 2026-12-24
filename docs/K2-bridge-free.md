@@ -1,6 +1,62 @@
 # K2 · Running the Rust wait-result encoder without a Rust execution bridge
 
-**Status at d4872d5** · Level 5 remains open. The existing board can
+**Level 5 passed for encode_wait_result.** The standalone QEMU 10.2.0
+board runs both saved linked images via TCG. The executable SHA-256 for
+the tested macOS build was
+`e31c8ee71e80265ac46d1e4773ebf7ce5249cb0e826766ab94cd610358fe7841`.
+The executable hash may vary across builds. The guest hashes are fixed.
+
+## Reproduce
+
+Run from anka-qemu with the sibling anka-cranelift evidence at 4df0b3f
+or a later revision retaining the same files. Use the same QEMU build
+prerequisites as the development build, including Ninja, pkg-config,
+GLib and Pixman. The script uses the cached QEMU archive when available.
+No Rust toolchain, Anka build, AOM regeneration or relink is required.
+
+```sh
+bash qemu/standalone.sh
+python3 -B qemu/check-standalone.py
+ANKA_CODE_SIZE=196 ANKA_ENTRY=140 ANKA_R8=0 ANKA_R9=42 \
+  build/standalone/out/qemu-system-anka64 -M anka64-linked -cpu anka64 \
+  -accel tcg -display none -nodefaults \
+  -kernel ../anka-cranelift/docs/evidence/k2/encoder-first.bin
+```
+
+The [recorded run](evidence/K2-exited42.txt) ends with `EXIT 192 24 0 42`.
+Each STEP reports PC, instruction word, next PC, live frames and return
+depth. EXIT reports outer RET PC, retired instructions, R0 and R5.
+The guest caller constructs both pointer pairs. The encoder returns
+through its own RET and the caller reads back detail before retiring its
+frame. As in MCPUR2 the test boundary stops before the outer RET.
+The diagnostic step budget defaults to 4096 and accepts ANKA_STEP_LIMIT.
+
+## Evidence and limits
+
+[The checker](../qemu/check-standalone.py) pins all three input digests
+before and after execution. It examines Ninja's graph and commands and
+checks the executable and unstripped symbols for bridge dependencies.
+Both orders passed ten cases each, with all 35 encoder instructions
+observed in each order. Twelve fault injections removed a live tag or
+changed stack generation just before a protected access. Each produced
+the expected precise fault with CPU and memory state unchanged after
+injection. Negative tests use temporary files and leave the inputs intact.
+
+The [separate board](../qemu/standalone/hw/anka64/test.c) admits exactly
+two v7 frame layouts with contiguous 16-byte locals, empty auxiliary
+tables, a 4 KiB code bank and a private 4 KiB stack. It rejects the old
+kernel and frame modes. [TCG translation and C helpers](../qemu/standalone/target/anka64/translate.c)
+model register-pair authority, frame lifetimes, protected memory and a
+single nested call. The standalone decoder contains the eleven instruction
+families needed here, with equality and inequality branches. Unsupported
+operations fault. This is a limited hardware profile. General Fabric
+objects, multiple processes, interrupts, OS boot and FPGA execution
+remain outside this result. The bridge-enabled board still passes its
+separate verification suite through Q06.3.
+
+## Original investigation at d4872d5
+
+At this revision level 5 was open. The existing board can
 exercise a linked caller through Rust. A separate build of the Anka64
 target can prove that QEMU owns every instruction and protection check.
 

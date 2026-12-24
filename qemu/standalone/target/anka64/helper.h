@@ -1,0 +1,6 @@
+DEF_HELPER_2(anka_fetch, void, env, i32)
+DEF_HELPER_2(anka_protected, void, env, i32)
+DEF_HELPER_2(anka_commit, void, env, i64)
+DEF_HELPER_3(anka_cmp, void, env, i64, i64)
+DEF_HELPER_3(anka_branch, i64, env, i32, i64)
+DEF_HELPER_1(anka_invalid, noreturn, env)
