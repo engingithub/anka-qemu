@@ -1,6 +1,6 @@
 # K2 · Running the Rust wait-result encoder without a Rust execution bridge
 
-**Level 5 passed for encode_wait_result.** The standalone QEMU 10.2.0
+**Level 5 passed for encode_wait_result and Process::is_schedulable.** The standalone QEMU 10.2.0
 board runs both saved linked images via TCG. The executable SHA-256 for
 the tested macOS build was
 `e31c8ee71e80265ac46d1e4773ebf7ce5249cb0e826766ab94cd610358fe7841`.
@@ -8,8 +8,8 @@ The executable hash may vary across builds. The guest hashes are fixed.
 
 ## Reproduce
 
-Run from anka-qemu with the sibling anka-cranelift evidence at 4df0b3f
-or a later revision retaining the same files. Use the same QEMU build
+Run from anka-qemu with the sibling anka-cranelift evidence including both K2
+functions in docs/evidence/k2. The original 4df0b3f has only the encoder. Use the same QEMU build
 prerequisites as the development build, including Ninja, pkg-config,
 GLib and Pixman. The script uses the cached QEMU archive when available.
 No Rust toolchain, Anka build, AOM regeneration or relink is required.
@@ -33,7 +33,7 @@ The diagnostic step budget defaults to 4096 and accepts ANKA_STEP_LIMIT.
 
 ## Evidence and limits
 
-[The checker](../qemu/check-standalone.py) pins all three input digests
+[The checker](../qemu/check-standalone.py) pins all input digests
 before and after execution. It examines Ninja's graph and commands and
 checks the executable and unstripped symbols for bridge dependencies.
 Both orders passed ten cases each, with all 35 encoder instructions
@@ -53,6 +53,30 @@ operations fault. This is a limited hardware profile. General Fabric
 objects, multiple processes, interrupts, OS boot and FPGA execution
 remain outside this result. The bridge-enabled board still passes its
 separate verification suite through Q06.3.
+
+## Runnable predicate
+
+The same standalone executable passed all 512 lifecycle and wait-flag
+combinations per link order. The checker compares R0 and the entire PC
+sequence against the pinned Rust and MCPUR results in schedule.tsv,
+checks each fetched word and covers all 45 predicate instructions.
+Thirty-two additional tests drop a pointer tag or invalidate the stack
+generation at each of eight field reads in each order.
+
+For the [saved runnable predicate](evidence/K2-runnable.txt), R8 holds
+the little-endian state byte and seven flags. The guest caller uses
+PWRITE to materialize this snapshot and passes a protected reference.
+R8=0 returns 1 in 47 instructions. R8=1 (Zombie) returns 0 in 12.
+
+```sh
+ANKA_CODE_SIZE=204 ANKA_ENTRY=180 ANKA_R8=0 ANKA_R9=0 \
+  build/standalone/out/qemu-system-anka64 -M anka64-linked -cpu anka64 \
+  -accel tcg -display none -nodefaults \
+  -kernel ../anka-cranelift/docs/evidence/k2/predicate-first.bin
+```
+
+This exercises the decision on a snapshot. Updating a live process table
+and switching CPU contexts are separate kernel responsibilities.
 
 ## Original investigation at d4872d5
 

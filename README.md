@@ -1,6 +1,6 @@
 # Anka64 QEMU bring-up
 
-[Standalone K2 execution](docs/K2-bridge-free.md) runs the saved Rust kernel wait-result encoder without the Rust bridge. Build and verify it with `bash qemu/standalone.sh`.
+[Standalone K2 execution](docs/K2-bridge-free.md) runs the saved Rust kernel wait-result encoder and runnable predicate without the Rust bridge. Build and verify it with `bash qemu/standalone.sh`.
 
 Anka-QEMU is an experimental execution engine for Anka64. Its central question is whether we can accelerate the guest compiler and regression workloads while preserving the behavior of Anka’s reference implementation.
 

@@ -12,6 +12,10 @@ FILES = ROOT.parent / "anka-cranelift/docs/evidence/k2"
 EXE = BUILD / "qemu-system-anka64"
 MAX = 2**64 - 1
 DIGESTS = {
+    "is_schedulable.aom": "62b9adbaf3465c689f7230c95ea3f42be3184e17446d413fb7c4da9c515abc35",
+    "predicate-first.bin": "0b553715a1df5d35cf88aaebb67beabcc7477264736a78b89191d8acc6d0daff",
+    "process-first.bin": "0ad7902a353bc28f72b2b5112c3118c718fc28995ae4e1cd9c1c71b6d6353aaf",
+    "schedule.tsv": "de706b69320f5155ffdb17fa9cfc56337c7bb4ec62c680f181783c3853e99fea",
     "encode_wait_result.aom": "f8ebafe3ab74cd1f3b6c809125bd3ca41ff65bad43c537484423e87bf6b4919a",
     "encoder-first.bin": "55b72c56552b1df65e5fb223b54a3f35e9346849ab7d5244e927588d314ef3f4",
     "caller-first.bin": "3b844a25b6b5d62394c9109969a3fca0ff3fc869f4992e36b26fec770f71a114",
@@ -48,9 +52,9 @@ def check_link():
     print("PASS independent QEMU link", hashlib.sha256(EXE.read_bytes()).hexdigest())
 
 
-def run(path, entry, d=0, payload=42, failure=None, **options):
+def run(path, entry, d=0, payload=42, failure=None, code_size=196, **options):
     env = {k: v for k, v in os.environ.items() if not k.startswith("ANKA_")}
-    env.update(ANKA_CODE_SIZE="196", ANKA_ENTRY=str(entry), ANKA_R8=str(d),
+    env.update(ANKA_CODE_SIZE=str(code_size), ANKA_ENTRY=str(entry), ANKA_R8=str(d),
                ANKA_R9=str(payload), **options)
     result = subprocess.run([EXE, "-M", "anka64-linked", "-cpu", "anka64", "-accel", "tcg",
                              "-display", "none", "-nodefaults", "-kernel", path],
@@ -106,6 +110,49 @@ def replay(name, entry, leaf):
     print(f"PASS {name}: 10 results, 35/35 instructions, 6 atomic faults")
 
 
+def scheduler():
+    # The same 11-instruction QEMU target executes the new AOM unchanged.
+    # Rust and MCPUR supplied these answers and PC traces before replay.
+    rows = iter(pinned("schedule.tsv").decode().splitlines())
+    saved = pinned("is_schedulable.aom")[112:292]
+    for name, entry, leaf in [("predicate-first", 180, 0), ("process-first", 0, 24)]:
+        path = FILES / (name + ".bin")
+        image = pinned(path.name)
+        expected = saved if leaf == 0 else bytes([1]) + saved[1:]
+        require(image[leaf:leaf+180] == expected, "scheduler relocation mismatch")
+        seen = set()
+        for n in range(512):
+            order, word, value, trace = next(rows).split()
+            record = bytes([n & 3] + [(n >> i) & 1 for i in range(2, 9)])
+            require(order == name and int(word) == int.from_bytes(record, "little"),
+                    "missing or reordered scheduling case")
+            pcs = [int(p) for p in trace.split(",")]
+            lines = run(path, entry, int(word), 0, code_size=204)
+            require(len(lines) == len(pcs)+1 and
+                    lines[-1] == f"EXIT {entry+20} {len(pcs)} {value} 0", str(lines))
+            for index, pc in enumerate(pcs):
+                kind, at, raw, dest, depth, returns = lines[index].split()
+                target = pcs[index+1] if index+1 < len(pcs) else entry+20
+                require(kind == "STEP" and int(at) == pc and int(dest) == target and
+                        int(raw, 16).to_bytes(4, "little") == image[pc:pc+4], lines[index])
+                if leaf <= pc < leaf+180:
+                    seen.add(pc-leaf)
+            if n == 0:
+                require(value == "1", "missing positive oracle")
+                # The unblocked path reads all eight fields. Inject faults
+                # at the actual read site, after PADD has derived each pair.
+                reads = [(i, pc) for i, pc in enumerate(pcs)
+                         if int.from_bytes(image[pc:pc+4], "little") >> 26 == 0x2a]
+                require(len(reads) == 8, "missing protected scheduler read")
+                for steps, pc in reads:
+                    for mode, reason in [("drop", "tag"), ("stale", "generation")]:
+                        run(path, entry, 0, 0, f"FAULT pc={pc} steps={steps} {reason}",
+                            code_size=204, ANKA_INJECT=mode, ANKA_INJECT_PC=str(pc))
+        require(seen == set(range(0, 180, 4)), "incomplete scheduler coverage")
+        print(f"PASS {name}: 512 matching Rust results and MCPUR traces, 45/45 instructions, 16 atomic faults")
+    require(next(rows, None) is None, "unexpected extra scheduler cases")
+
+
 def controls():
     image = pinned("encoder-first.bin")
     bad = "Invalid standalone image"
@@ -147,5 +194,6 @@ if __name__ == "__main__":
     replay("encoder-first.bin", 140, 0)
     replay("caller-first.bin", 0, 56)
     controls()
+    scheduler()
     for filename in DIGESTS:
         pinned(filename)
