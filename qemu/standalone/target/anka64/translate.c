@@ -58,6 +58,8 @@ static void install_pair(CPUAnkaState *e, unsigned r, Tag t)
     e->r[r + 1] = t.offset;
 }
 
+static HeapCell *heap_cell(CPUAnkaState *e, Tag t);
+
 /* Address words alone never convey authority. The scope must still
  * belong to a live activation, including for references into the caller. */
 static Tag pointer(CPUAnkaState *e, unsigned r)
@@ -70,6 +72,10 @@ static Tag pointer(CPUAnkaState *e, unsigned r)
     if (e->r[r] != handle(t) || e->r[r + 1] != t.offset) {
         fault(e, "bits");
     }
+    if (t.slot >= LOCALS) {
+        heap_cell(e, t);
+        return t;
+    }
     for (unsigned i = 0; i < e->depth; ++i) {
         if (m->active[i].scope == t.scope) {
             return t;
@@ -81,11 +87,12 @@ static Tag pointer(CPUAnkaState *e, unsigned r)
 static bool scalar_local(AnkaLinked *m, Activation *a, Tag t)
 {
     Layout *l = &m->layout[a->layout];
-    return t.scope == a->scope && t.slot * 16 >= a->base &&
+    return t.slot < LOCALS && t.scope == a->scope && t.slot * 16 >= a->base &&
            t.slot * 16 < a->base + l->size &&
            l->scalar[t.slot - a->base / 16];
 }
 
+#include "heap.c.inc"
 #include "service.c.inc"
 
 void HELPER(anka_fetch)(CPUAnkaState *e, uint32_t w)
@@ -176,6 +183,9 @@ void HELPER(anka_commit)(CPUAnkaState *e, uint64_t next)
                 fault(e, "alias");
             }
         }
+        if (!buffer_is_zero((uint8_t *)m->heap, sizeof(m->heap))) {
+            fault(e, "heap leak");
+        }
         printf("EXIT %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",
                next, e->steps, e->r[0], e->r[5]);
         fflush(stdout);
@@ -208,6 +218,21 @@ static void access_local(CPUAnkaState *e, unsigned rd, unsigned rs,
 {
     AnkaLinked *m = e->linked;
     Tag t = pointer(e, rs);
+    if (t.slot >= LOCALS) {
+        HeapCell *h = heap_cell(e, t);
+        if (width > h->len || t.offset > h->len - width || t.offset % width ||
+            (write && tagged(e, rd))) {
+            fault(e, "heap bounds");
+        }
+        if (write) {
+            stn_le_p(h->data + t.offset, width, e->r[rd]);
+        } else {
+            uint64_t v = ldn_le_p(h->data + t.offset, width);
+            clear_pair(e, rd);
+            e->r[rd] = v;
+        }
+        return;
+    }
     unsigned addr = t.slot * 16 + t.offset;
 
     bool scalar = false;
@@ -300,8 +325,9 @@ void HELPER(anka_protected)(CPUAnkaState *e, uint32_t w)
     case 0x27: { /* PADD allows one-past but a subsequent access does not. */
         Tag t = pointer(e, rs);
         int64_t delta = e->r[rt];
+        int64_t length = t.slot >= LOCALS ? heap_cell(e, t)->len : 16;
         if ((w & 0x3fff) || rt > 12 || tagged(e, rt) ||
-            delta < -(int64_t)t.offset || delta > 16 - t.offset) {
+            delta < -(int64_t)t.offset || delta > length - t.offset) {
             fault(e, "offset");
         }
         t.offset += delta;
@@ -338,7 +364,7 @@ void HELPER(anka_protected)(CPUAnkaState *e, uint32_t w)
         memset(m->stack + a->base, 0, l->size);
         memset(m->initialized + a->base, 0, l->size);
         for (int i = 0; i < 6; ++i) {
-            if (m->tags[i].scope == a->scope) {
+            if (m->tags[i].slot < LOCALS && m->tags[i].scope == a->scope) {
                 m->tags[i].scope = 0;
             }
         }

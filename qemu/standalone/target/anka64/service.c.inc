@@ -51,6 +51,13 @@ static uint64_t event_return(CPUAnkaState *e)
             fault(e, "byte");
         }
     }
+    if (m->page[29]) {
+        heap_reply(e);
+        memcpy(e, &m->frozen, sizeof(*e));
+        e->steps = steps;
+        m->event = false;
+        return e->pc + 4;
+    }
     memcpy(e, &m->frozen, sizeof(*e));
     e->steps = steps;
     e->r[0] = result;
@@ -181,7 +188,7 @@ void HELPER(anka_supervisor)(CPUAnkaState *e, uint32_t w)
         unsigned i = (addr - 0x5000) / 8;
         if (op == 0x20) {
             e->r[d] = port_load(e, i);
-        } else if (i >= 48 || (m->event && i >= 19 && i <= 27)) {
+        } else if (i >= 48 || (m->event && ((i >= 19 && i <= 27) || i == 29 || i == 30))) {
             m->page[i] = e->r[d];
         } else if (m->reset && i == 28 && e->r[d] == 1) {
             m->reset = false;

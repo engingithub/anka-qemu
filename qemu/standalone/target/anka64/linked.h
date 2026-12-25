@@ -30,7 +30,14 @@ typedef struct {
 
 #include "resources.h"
 
+typedef struct {
+    uint32_t id, len;
+    uint8_t data[16];
+} HeapCell;
+
 typedef struct AnkaLinked {
+    HeapCell heap[2];
+    uint32_t heap_serial;
     Resources *resources;
     struct AnkaLinked *sealed;
     LaunchDomain domain;
