@@ -39,6 +39,7 @@ typedef struct AnkaLinked {
     Layout layout[2];
     Activation active[2];
     Tag tags[6];
+    Tag spill[2]; /* C02 local 1, private to each active frame. */
     uint32_t serial, pending, generation, bound_generation;
     uint64_t return_pc, inputs[2], inject_pc;
     bool entering, leaving, stale, drop;

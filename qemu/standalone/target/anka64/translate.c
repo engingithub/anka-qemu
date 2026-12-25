@@ -78,6 +78,14 @@ static Tag pointer(CPUAnkaState *e, unsigned r)
     fault(e, "retired");
 }
 
+static bool scalar_local(AnkaLinked *m, Activation *a, Tag t)
+{
+    Layout *l = &m->layout[a->layout];
+    return t.scope == a->scope && t.slot * 16 >= a->base &&
+           t.slot * 16 < a->base + l->size &&
+           l->scalar[t.slot - a->base / 16];
+}
+
 #include "service.c.inc"
 
 void HELPER(anka_fetch)(CPUAnkaState *e, uint32_t w)
@@ -202,7 +210,11 @@ static void access_local(CPUAnkaState *e, unsigned rd, unsigned rs,
     Tag t = pointer(e, rs);
     unsigned addr = t.slot * 16 + t.offset;
 
-    if (t.offset > 16 - width || addr % width || addr > BANK - width ||
+    bool scalar = false;
+    for (unsigned i = 0; i < e->depth; ++i) {
+        scalar |= scalar_local(m, &m->active[i], t);
+    }
+    if (!scalar || t.offset > 16 - width || addr % width || addr > BANK - width ||
         (write && tagged(e, rd))) {
         fault(e, "bounds");
     }
@@ -243,10 +255,46 @@ void HELPER(anka_protected)(CPUAnkaState *e, uint32_t w)
     }
     case 0x2d: { /* PLOCAL */
         unsigned i = w & 0x3ffff;
-        if (rs || i >= l->size / 16 || !l->scalar[i]) {
+        if (rs || i >= l->size / 16 ||
+            (!l->scalar[i] && (i != 1 || rd != 10))) {
             fault(e, "local");
         }
         install_pair(e, rd, (Tag){a->scope, a->base / 16 + i, 0});
+        break;
+    }
+    case 0x26: /* PMOV */
+        if (w & 0x3ffff) {
+            fault(e, "encoding");
+        }
+        install_pair(e, rd, pointer(e, rs));
+        break;
+    case 0x28: /* PLOAD */
+    case 0x29: { /* PSTORE */
+        Tag cell = pointer(e, rs);
+        Tag *saved = &m->spill[e->depth - 1];
+        unsigned addr = a->base + 16;
+        if ((w & 0x3ffff) || cell.offset || cell.scope != a->scope ||
+            l->size < 32 || l->scalar[1] || cell.slot * 16 != addr) {
+            fault(e, "spill cell");
+        }
+        if (op == 0x29) {
+            Tag t = pointer(e, rd);
+            if (!scalar_local(m, a, t)) {
+                fault(e, "spill source");
+            }
+            stq_le_p(m->stack + addr, handle(t));
+            stq_le_p(m->stack + addr + 8, t.offset);
+            memset(m->initialized + addr, 1, 16);
+            *saved = t;
+        } else {
+            if (!scalar_local(m, a, *saved) ||
+                memchr(m->initialized + addr, 0, 16) ||
+                ldq_le_p(m->stack + addr) != handle(*saved) ||
+                ldq_le_p(m->stack + addr + 8) != saved->offset) {
+                fault(e, "spill tag");
+            }
+            install_pair(e, rd, *saved);
+        }
         break;
     }
     case 0x27: { /* PADD allows one-past but a subsequent access does not. */
@@ -286,6 +334,7 @@ void HELPER(anka_protected)(CPUAnkaState *e, uint32_t w)
             ldl_le_p(m->code + next) != 0xe0000000) {
             fault(e, "unframe");
         }
+        m->spill[e->depth - 1] = (Tag){0};
         memset(m->stack + a->base, 0, l->size);
         memset(m->initialized + a->base, 0, l->size);
         for (int i = 0; i < 6; ++i) {
@@ -369,6 +418,9 @@ static bool trans_B(DisasContext *ctx, arg_B *a)
 
 PROTECTED(PFRAME)
 PROTECTED(PLOCAL)
+PROTECTED(PMOV)
+PROTECTED(PLOAD)
+PROTECTED(PSTORE)
 PROTECTED(PADD)
 PROTECTED(PREAD)
 PROTECTED(PWRITE)

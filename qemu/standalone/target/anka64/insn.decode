@@ -1,5 +1,8 @@
 CMPI 010101 rd:4 rs1:4 imm:s18
 MOVI 010110 rd:4 rs1:4 imm:s18
+PMOV 100110 rd:4 rs1:4 rs2:4 func:14
+PLOAD 101000 rd:4 rs1:4 imm:s18
+PSTORE 101001 rd:4 rs1:4 imm:s18
 PADD 100111 rd:4 rs1:4 rs2:4 func:14
 PREAD 101010 rd:4 rs1:4 rs2:4 func:14
 PWRITE 101011 rd:4 rs1:4 rs2:4 func:14

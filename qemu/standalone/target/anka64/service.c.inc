@@ -14,8 +14,7 @@ static bool span_ok(AnkaLinked *m)
     }
     for (unsigned i = 0; i < u->depth; ++i) {
         Activation *a = &m->active[i];
-        if (a->scope == t.scope && t.slot * 16 >= a->base &&
-            t.slot * 16 < a->base + m->layout[a->layout].size) {
+        if (scalar_local(m, a, t)) {
             return !memchr(m->initialized + t.slot * 16 + t.offset, 0, n);
         }
     }
