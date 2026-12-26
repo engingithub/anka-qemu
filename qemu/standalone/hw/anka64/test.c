@@ -115,6 +115,9 @@ static void admit(CPUAnkaState *e, uint8_t *file, size_t len)
     }
 }
 
+#include "replay.h"
+#include "fp-image.c.inc"
+
 static void board_reset(void *opaque)
 {
     CPUState *cs = CPU(opaque);
@@ -124,6 +127,12 @@ static void board_reset(void *opaque)
     }
     cpu_reset(cs);
     e->started = true;
+    if (e->linked->replay) {
+        if (!fp_input(e)) {
+            bad();
+        }
+        return;
+    }
     if (e->linked->size) {
         e->linked->reset = true;
         e->supervisor = 1;
@@ -139,19 +148,30 @@ static void board_reset(void *opaque)
 static void board_init(MachineState *ms)
 {
     static MemoryRegion mirror;
-    uint8_t file[BANK * 2 + 1];
+    bool replay = g_getenv("ANKA_FP07") != NULL;
+    size_t cap = (replay ? 65536 : BANK * 2) + 1;
+    g_autofree uint8_t *file = g_malloc(cap);
     FILE *fp = ms->kernel_filename ? fopen(ms->kernel_filename, "rb") : NULL;
     if (!fp || g_getenv("ANKA_KERNEL") || g_getenv("ANKA_FRAMES")) {
         bad();
     }
-    size_t len = fread(file, 1, sizeof(file), fp);
-    if (ferror(fp) || len == sizeof(file)) {
+    size_t len = fread(file, 1, cap, fp);
+    if (ferror(fp) || len == cap) {
         bad();
     }
     fclose(fp);
     CPUState *cpu = cpu_create(ms->cpu_type);
     CPUAnkaState *e = cpu_env(cpu);
     e->linked = g_new0(AnkaLinked, 1);
+    if (replay) {
+        fp_image(e, file, len);
+        memory_region_init_rom_nomigrate(&mirror, OBJECT(ms), "anka64.fp",
+                                         e->resource_window, &error_fatal);
+        memcpy(memory_region_get_ram_ptr(&mirror), file, e->length);
+        memory_region_add_subregion(get_system_memory(), 0, &mirror);
+        qemu_register_reset(board_reset, cpu);
+        return;
+    }
     if (g_getenv("ANKA_RESOURCES")) {
         AnkaLinked *m = e->linked;
         const char *limits[] = {"ANKA_OBJECTS", "ANKA_DOMAINS", "ANKA_MAPS", "ANKA_BANKS"};

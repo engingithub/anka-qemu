@@ -36,6 +36,7 @@ typedef struct {
 } HeapCell;
 
 typedef struct AnkaLinked {
+    struct FpReplay *replay;
     HeapCell heap[2];
     uint32_t heap_serial;
     Resources *resources;

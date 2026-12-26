@@ -1,5 +1,8 @@
 # Anka64 QEMU bring-up
 
+[FP07 floating-point replay](docs/FP07.md) runs linked Rust and AnkaCC
+images on standalone TCG for comparison with Anka64Core and MCPUR2.
+
 [K4L.3b scalar machine resources](docs/K4L.3b.md) verifies configurable
 capacity, guest mappings, timer preemption and safe context reuse.
 

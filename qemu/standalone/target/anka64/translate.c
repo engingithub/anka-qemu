@@ -256,12 +256,19 @@ static void access_local(CPUAnkaState *e, unsigned rd, unsigned rs,
     }
 }
 
+#include "replay.h"
+#include "fp-step.c.inc"
+
 void HELPER(anka_protected)(CPUAnkaState *e, uint32_t w)
 {
     AnkaLinked *m = e->linked;
     unsigned rd = (w >> 22) & 15, rs = (w >> 18) & 15, rt = (w >> 14) & 15;
     unsigned op = w >> 26;
     uint64_t next = e->pc + 4;
+    if (m->replay) {
+        fp_step(e, w);
+        return;
+    }
     Activation *a = e->depth ? &m->active[e->depth - 1] : NULL;
     Layout *l = a ? &m->layout[a->layout] : NULL;
 
@@ -466,7 +473,9 @@ static void translate(DisasContextBase *db, CPUState *cs)
         return;
     }
     ctx->word = translator_ldl(cpu_env(cs), db, db->pc_next);
-    if (db->pc_next >= 0x4000 || ctx->word == 0xe4000000) {
+    if (cpu_env(cs)->linked->replay) {
+        gen_helper_anka_protected(tcg_env, tcg_constant_i32(ctx->word));
+    } else if (db->pc_next >= 0x4000 || ctx->word == 0xe4000000) {
         gen_helper_anka_supervisor(tcg_env, tcg_constant_i32(ctx->word));
     } else {
         gen_helper_anka_fetch(tcg_env, tcg_constant_i32(ctx->word));
