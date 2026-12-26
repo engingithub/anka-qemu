@@ -122,10 +122,12 @@ static void fp_image(CPUAnkaState *e, const uint8_t *file, size_t len)
         for (unsigned j = 0; j < l->count; ++j) {
             FpLocal *x = &l->locals[j];
             x->off = fp_field(&r, l->size);
-            x->len = fp_field(&r, 16);
+            x->len = fp_field(&r, 32);
             unsigned align = fp_field(&r, 16);
             x->flags = fp_field(&r, 3);
             if (!align || !is_power_of_2(align) || !x->len || x->off % align ||
+                /* Rust indirect results use a 32-byte scalar local. */
+                (x->len > 16 && !(x->len == 32 && align == 16 && x->flags == 1)) ||
                 x->off + x->len > l->size ||
                 (x->flags != 1 && !(x->flags == 3 && x->len == 16 && align == 16))) {
                 bad();
